@@ -8,12 +8,20 @@
       <legend style="font-weight:600;color:var(--navy)">Purpose of clearance <span class="req" aria-hidden="true">*</span></legend>
       <% purposes.forEach(function (p) { %>
         <label style="display:flex;gap:.5rem;align-items:flex-start;font-weight:600;margin:.5rem 0 0">
-          <input type="radio" name="purpose_id" value="<%= p.id %>" <%= String(old.purpose_id) === String(p.id) ? 'checked' : '' %> required>
+          <input type="radio" name="purpose_id" value="<%= p.id %>" data-letter="<%= p.requires_letter ? '1' : '0' %>" <%= String(old.purpose_id) === String(p.id) ? 'checked' : '' %> required>
           <span><%= p.name %><% if (byPurpose[p.id]) { %><small class="muted" style="display:block;font-weight:400">Signs: <%= byPurpose[p.id].map(function (s) { return s.name; }).join(' · ') %><%= p.instructor_stage != null ? ' · your instructors' : '' %></small><% } %></span>
         </label>
       <% }); %>
       <% if (errors.purpose_id) { %><p class="field-error" role="alert"><%= errors.purpose_id %></p><% } %>
     </fieldset>
+    <div class="field" id="letterBox">
+      <label for="letter_file">Excuse letter (PDF, up to 2 MB) <span class="req" aria-hidden="true">*</span></label>
+      <p class="muted small" style="margin:.1rem 0 .4rem">Required for purposes such as Leave of Absence. Each office that signs will read your letter and mark it “Read and approved”.</p>
+      <input type="file" id="letter_file" accept="application/pdf,.pdf" class="<%= errors.letter ? 'invalid' : '' %>">
+      <input type="hidden" name="letter_data" id="letter_data"><input type="hidden" name="letter_name" id="letter_name">
+      <p class="small muted" id="letterInfo" aria-live="polite"></p>
+      <% if (errors.letter) { %><p class="field-error" role="alert"><%= errors.letter %> Please attach the file again.</p><% } %>
+    </div>
     <%- include('../partials/input', { name: 'purpose_other', label: 'Explanation (required for “Others”)', value: old.purpose_other, E: errors, maxlength: 120 }) %>
     <p style="margin-top:1rem"><button class="btn" type="submit">Submit clearance request</button> <a class="btn btn-ghost" href="/student">Cancel</a></p>
   </form>
@@ -24,4 +32,5 @@
   <% } else { %><ul><% enrollments.forEach(function (e) { %><li><b><%= e.subject_code %></b> (<%= e.section_label %>) — <%= e.instructors || 'no instructor assigned yet' %></li><% }); %></ul><% } %>
   <p class="muted small">Offices sign in stages set by the administrator. By default the College Registrar signs only after everyone before, and the Concerned Dean signs last.</p>
 </section>
+<script src="/js/letter.js"></script>
 <%- include('../partials/foot') %>
