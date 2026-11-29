@@ -1,19 +1,27 @@
 <%- include('../partials/head', { title }) %>
 <% var t = stats.totals; var n = function (v) { return Number(v || 0); }; %>
+<% var done = checklist.filter(function (c) { return c.done; }).length; %>
+<% if (done < checklist.length) { %>
+<section class="panel next">
+  <h2>🚀 Getting started: <%= done %> of <%= checklist.length %> done</h2>
+  <ul class="checks"><% checklist.forEach(function (c) { %><li class="<%= c.done ? 'done' : '' %>"><%= c.done ? '✅' : '⬜' %> <% if (c.done) { %><%= c.label %><% } else { %><a href="<%= c.href %>"><%= c.label %></a><% } %></li><% }); %></ul>
+</section>
+<% } %>
 <section class="panel">
   <h1>Dashboard</h1>
   <div class="grid">
-    <div class="stat"><b><%= n(t.total) %></b>Total requests</div>
-    <div class="stat"><b><%= n(t.pending) %></b>With pending approvals</div>
+    <div class="stat"><b><%= n(t.in_progress) %></b>In progress</div>
     <div class="stat"><b><%= n(t.on_hold) %></b>On hold</div>
+    <div class="stat"><b><%= n(t.overdue) %></b>Overdue</div>
+    <div class="stat"><b><%= n(t.completed) %></b>Completed</div>
+  </div>
+  <details class="help"><summary>More numbers</summary><div class="grid" style="margin-top:.6rem">
+    <div class="stat"><b><%= n(t.total) %></b>Total requests</div>
     <div class="stat"><b><%= n(t.awaiting_registrar) %></b>Awaiting Registrar</div>
     <div class="stat"><b><%= n(t.awaiting_dean) %></b>Awaiting Dean</div>
-    <div class="stat"><b><%= n(t.completed) %></b>Completed</div>
-    <div class="stat"><b><%= n(t.overdue) %></b>Overdue</div>
     <div class="stat"><b><%= stats.openIssues %></b>Unresolved compliance issues</div>
-    <div class="stat"><b><%= t.avg_hours != null ? Math.round(t.avg_hours / 24 * 10) / 10 : '—' %></b>Avg. days to complete</div>
-  </div>
-  <p class="muted small" style="margin-top:.8rem"><%= counts.student || 0 %> students · <%= counts.instructor || 0 %> instructors · <%= counts.staff || 0 %> office staff · <a href="/reports">Full reports and CSV export</a></p>
+    <div class="stat"><b><%= t.avg_hours != null ? Math.round(t.avg_hours / 24 * 10) / 10 : '—' %></b>Avg. days to complete</div></div></details>
+  <p class="muted small"><%= counts.student || 0 %> students · <%= counts.instructor || 0 %> instructors · <%= counts.staff || 0 %> office staff · <a href="/reports">Full reports and CSV export</a></p>
 </section>
 <section class="panel">
   <div class="row"><h2>Overdue approvals</h2>

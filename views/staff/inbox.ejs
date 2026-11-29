@@ -10,12 +10,14 @@
   <div class="tabs" role="navigation" aria-label="Filter by status">
     <% tabs.forEach(function (t) { %><a href="/staff?view=<%= t[0] %>" <%- f.view === t[0] ? 'aria-current="page"' : '' %>><%= t[1] %></a><% }); %>
   </div>
+  <details class="help" <%= (f.q || f.subject_id || f.section_id) ? 'open' : '' %>><summary>Search and filter</summary>
   <form class="filters" method="GET" action="/staff"><input type="hidden" name="view" value="<%= f.view %>">
     <%- include('../partials/input', { name: 'q', label: 'Search student or request no.', value: f.q, maxlength: 60 }) %>
     <% if (subjects.length) { %><%- include('../partials/select', { name: 'subject_id', label: 'Subject', value: f.subject_id || '', options: subjects.map(function (s) { return { value: s.id, label: s.label }; }), blank: 'All subjects' }) %><% } %>
     <%- include('../partials/select', { name: 'section_id', label: 'Section', value: f.section_id || '', options: sections.map(function (s) { return { value: s.id, label: s.label }; }), blank: 'All sections' }) %>
     <div class="field"><button class="btn btn-blue" type="submit">Filter</button></div>
   </form>
+  </details>
   <% if (!rows.length) { %><p class="empty">Nothing here. You are notified when a student's request reaches you.</p><% } else { %>
   <div class="table-wrap"><table><caption class="sr-only">Requests assigned to you</caption>
     <thead><tr><th>Student</th><th>Signing as</th><th>Purpose</th><th>Submitted</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
