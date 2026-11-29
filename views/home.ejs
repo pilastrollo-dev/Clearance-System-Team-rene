@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Team Divine · CSPC Digital Clearance</title>
+  <meta name="description" content="Team Divine is the digital version of the CSPC paper clearance: submit online, get e-signatures from every office, and verify the finished clearance with a QR code.">
+  <link rel="icon" href="/img/logo.png">
+  <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/home.css">
+</head>
+<body class="lp">
+<a class="skip" href="#main">Skip to content</a>
+<header class="lp-top">
+  <a class="brand" href="/"><img src="/img/logo.png" alt="Camarines Sur Polytechnic Colleges seal"><span><strong>Team Divine</strong><small>CSPC Digital Clearance</small></span></a>
+  <nav aria-label="Page sections"><a href="#features">Features</a><a href="#how">How it works</a><a href="#team">Our team</a></nav>
+  <div class="lp-actions"><a class="btn" href="/login">Log in</a></div>
+</header>
+
+
+<main id="main">
+  <section class="lp-hero">
+    <span class="lp-blob b1" aria-hidden="true"></span><span class="lp-blob b2" aria-hidden="true"></span><span class="lp-blob b3" aria-hidden="true"></span>
+    <div class="lp-hero-in">
+      <div class="lp-hero-text">
+        <p class="eyebrow">CCIT 106 · Camarines Sur Polytechnic Colleges</p>
+        <h1>Clearance without the <span class="lp-swap" data-words="paper chase|long lines|running around|waiting days">paper chase</span>.</h1>
+        <p class="lead">Team Divine turns the CSPC paper clearance into one online request. Every instructor and office signs electronically, in the right order, and the finished clearance can be verified by anyone with a QR code.</p>
+        <p><a class="btn" href="/login">Log in to your account</a> <a class="btn btn-ghost lp-ghost" href="#features">See the features</a></p>
+        <span class="pill"><%= term %></span>
+      </div>
+      <div class="lp-demo" aria-label="Animated example of a clearance being signed office by office" role="img">
+        <div class="lp-demo-head"><b>Clearance CLR-2026-0001</b><span class="lp-demo-state" id="lpState">In progress</span></div>
+        <ul class="lp-demo-list" id="lpList">
+          <li data-s="1"><i></i><span>Instructors</span><em>Stage 1</em></li>
+          <li data-s="1"><i></i><span>Accounting</span><em>Stage 1</em></li>
+          <li data-s="1"><i></i><span>Library</span><em>Stage 1</em></li>
+          <li data-s="2"><i></i><span>Registrar</span><em>Stage 2</em></li>
+          <li data-s="3"><i></i><span>Dean</span><em>Stage 3</em></li>
+        </ul>
+        <div class="lp-demo-bar"><span id="lpBar"></span></div>
+        <div class="lp-demo-done" id="lpDone"><span class="lp-qr" aria-hidden="true"></span><div><b>Completed</b><small>QR certificate issued</small></div></div>
+      </div>
+    </div>
+  </section>
+
+
+  <section id="features" class="lp-section">
+    <h2>What the system does</h2>
+    <p class="lp-sub">Everything the paper form did, with the rules enforced by the system instead of by hand.</p>
+    <div class="lp-grid">
+      <article class="lp-card lp-reveal"><h3>📝 One request, any purpose</h3><p>Choose Graduation, Transfer, Leave of Absence, Enrollment or Others. The offices needed for that purpose are decided by the school's settings.</p></article>
+      <article class="lp-card lp-reveal"><h3>👩‍🏫 Signatories from your real enrollment</h3><p>The instructors listed are the ones who teach your subjects and section this term, so nobody gets requests about students they do not teach.</p></article>
+      <article class="lp-card lp-reveal"><h3>✍️ Secure e-signatures</h3><p>Clearing needs a confirmation tick and the signer's password. Each signature records who, when, and from where, and can be checked for tampering. An uploaded or drawn signature image is printed on the form.</p></article>
+      <article class="lp-card lp-reveal"><h3>🪜 Stages that cannot be skipped</h3><p>Offices and instructors sign first, then the Registrar, then the Dean. A later stage cannot be signed until the earlier ones are cleared, and the server enforces it, not just the buttons.</p></article>
+      <article class="lp-card lp-reveal"><h3>⛔ On-hold with a reason</h3><p>An office can place a request On Hold with a written reason. It stays visible to the student and blocks later stages until the same office clears it.</p></article>
+      <article class="lp-card lp-reveal"><h3>💳 GCash and Maya fees</h3><p>Offices that charge a fee show their e-wallet number. Students pay, enter the reference number, and the office confirms and issues an official receipt, or waives the fee with a reason.</p></article>
+      <article class="lp-card lp-reveal"><h3>🔔 Notifications and reminders</h3><p>Signers are told when it is their turn. Overdue requests send reminders and escalate to the department head, but are never approved automatically.</p></article>
+      <article class="lp-card lp-reveal"><h3>📄 Printable form and QR check</h3><p>When the Dean signs, the system issues a printable clearance with a QR code. Anyone can scan it to confirm it is genuine, still valid and not revoked.</p></article>
+      <article class="lp-card lp-reveal"><h3>🛠️ Admin tools</h3><p>Bulk-import students, instructors, staff, subjects and enrollments from CSV or PDF. Manage users, fees, deadlines, reports, and a full audit log.</p></article>
+      <article class="lp-card lp-reveal"><h3>🎨 Light and dark themes</h3><p>Pick from three light and three dark colour themes, or match your device. Your choice is remembered.</p></article>
+    </div>
+  </section>
+
+
+  <section id="how" class="lp-section">
+    <h2>How it works</h2>
+    <ol class="lp-steps">
+      <li class="lp-reveal"><b>Submit</b><span>The student picks a purpose. The system builds the list of signatories.</span></li>
+      <li class="lp-reveal"><b>Pay and clear</b><span>Offices and instructors review, collect any fee, and sign or place a hold.</span></li>
+      <li class="lp-reveal"><b>Registrar and Dean</b><span>The last two stages sign once everyone before them has cleared.</span></li>
+      <li class="lp-reveal"><b>Verify</b><span>A QR-coded clearance is issued, ready to print and to be checked by anyone.</span></li>
+    </ol>
+  </section>
+
+
+  <section id="team" class="lp-section">
+    <h2>Meet the team</h2>
+    <p class="lp-sub">Team Divine was designed and built by these CCIT 106 students.</p>
+    <div class="lp-team">
+      <figure class="lp-person lp-reveal"><img src="/img/team/pia-jane-lastrollo.jpg" alt="Portrait of Pia Jane R. Lastrollo" width="200" height="200" loading="lazy"><figcaption><strong>Pia Jane R. Lastrollo</strong></figcaption></figure>
+      <figure class="lp-person lp-reveal"><img src="/img/team/analiza-minulas.jpg" alt="Portrait of Analiza Miñulas" width="200" height="200" loading="lazy"><figcaption><strong>Analiza Miñulas</strong></figcaption></figure>
+      <figure class="lp-person lp-reveal"><img src="/img/team/mark-andrew-llagas.jpg" alt="Portrait of Mark Andrew Llagas" width="200" height="200" loading="lazy"><figcaption><strong>Mark Andrew Llagas</strong></figcaption></figure>
+    </div>
+  </section>
+
+
+  <section class="lp-cta">
+    <h2>Ready to get cleared?</h2>
+    <p>Sign in with your <b>@my.cspc.edu.ph</b> account.</p>
+    <a class="btn" href="/login">Log in</a>
+  </section>
+</main>
+<footer class="foot"><small>CCIT 106 · CSPC · &copy; 2026 · Team Divine · We collect your name, student number and e-mail only to process your clearance. Data is kept for one academic year.</small></footer>
+<script src="/js/app.js"></script>
+<script src="/js/home.js"></script>
+</body></html>
