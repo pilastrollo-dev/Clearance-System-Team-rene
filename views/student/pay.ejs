@@ -1,0 +1,75 @@
+<%- include('../partials/head', { title }) %>
+<% if (next) { %><%- include('../partials/next', { next }) %><% } %>
+<section class="panel">
+  <div class="row"><h1><%= profile.given_name %> <%= profile.family_name %></h1>
+    <% if (openId) { %><a class="btn" href="/student/clearances/<%= openId %>">Open my clearance</a><% } else { %><a class="btn" href="/student/clearances/new">+ New clearance</a><% } %></div>
+  <dl class="kv">
+    <dt>Student no.</dt><dd><%= profile.student_no || '—' %></dd>
+    <dt>Program</dt><dd><%= profile.program_code || '—' %> · year <%= profile.year_level || '—' %> · section <%= profile.section_label || '—' %></dd>
+    <dt>College</dt><dd><%= profile.college || '—' %></dd>
+    <dt>Email</dt><dd><%= profile.email %> <span class="badge b-<%= profile.email_status %>"><%= profile.email_status === 'verified' ? 'Mailbox verified' : 'Address not verified' %></span></dd>
+  </dl>
+</section>
+
+
+<section class="panel">
+  <h2>My subjects and instructors · <%= term %></h2>
+  <% if (!enrollments.length) { %><p class="empty">You are not enrolled in any subject yet. Ask the administrator to enroll you; your instructors are taken from your enrollment.</p>
+  <% } else { %>
+  <div class="table-wrap"><table><caption class="sr-only">Enrolled subjects</caption>
+    <thead><tr><th>Subject</th><th>Section</th><th>Instructor</th></tr></thead><tbody>
+    <% enrollments.forEach(function (e) { %><tr><td><b><%= e.subject_code %></b><br><small class="muted"><%= e.title %></small></td><td><%= e.section_label %></td>
+      <td><%= e.instructors || 'No instructor assigned yet' %></td></tr><% }); %>
+  </tbody></table></div><% } %>
+</section>
+
+
+<section class="panel">
+  <h2>Clearance history</h2>
+  <% if (!list.length) { %><p class="empty">No clearance yet. Press “New clearance” to start.</p><% } else { %>
+  <div class="table-wrap"><table><caption class="sr-only">Your clearance requests</caption>
+    <thead><tr><th>Reference</th><th>Purpose</th><th>Term</th><th>Progress</th><th>Deadline</th><th>Status</th><th></th></tr></thead><tbody>
+    <% list.forEach(function (c) { var done = Number(c.done || 0), total = Number(c.total || 0); %>
+      <tr><td><b><%= c.reference_no %></b><br><small class="muted"><%= fmt(c.created_at) %></small></td><td><%= c.purpose %></td><td><%= c.semester %> <%= c.academic_year %></td>
+        <td style="min-width:140px"><div class="bar" role="progressbar" aria-valuenow="<%= done %>" aria-valuemin="0" aria-valuemax="<%= total %>"><i style="width:<%= total ? Math.round(done / total * 100) : 0 %>%"></i></div><small><%= done %> of <%= total %> cleared</small></td>
+        <td class="small"><%= c.deadline_at ? fmt(c.deadline_at) : '—' %></td>
+        <td><span class="badge b-<%= c.status %>"><%= c.status === 'in_progress' ? 'In progress' : c.status === 'completed' ? 'Completed' : 'Cancelled' %></span></td>
+        <td><a class="btn btn-ghost btn-sm" href="/student/clearances/<%= c.id %>">Open</a></td></tr>
+    <% }); %></tbody></table></div><% } %>
+</section>
+<%- include('../partials/foot') %>
+
+<%- include('../partials/head', { title }) %>
+<% var safe = function (s) { return /^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/]+={0,2}$/.test(s || ''); }; var name = { gcash: 'GCash', maya: 'Maya' }; %>
+<section class="panel" style="max-width:760px">
+  <p><a href="/student/clearances/<%= c.request_id %>">&larr; Back to my clearance</a></p>
+  <h1>Pay <%= c.description %></h1>
+  <p style="font-size:1.6rem;margin:.2rem 0"><b><%= pesos(c.amount_cents) %></b> <small class="muted">to <%= c.office_name %></small></p>
+  <% if (errors._form) { %><div class="errors" role="alert"><%= errors._form %></div><% } %>
+
+
+  <% if (c.status === 'pending') { %><p class="flash">Your payment is waiting for the office to verify it. You will be notified.</p>
+  <% } else if (c.status !== 'unpaid') { %><p class="flash">This fee is already <%= c.status %>.</p>
+  <% } else if (!wallets.length) { %><p class="errors">This office has not set up an e-wallet yet. Please ask the administrator.</p>
+  <% } else { %>
+  <ol class="steps">
+    <li><b>Send exactly <%= pesos(c.amount_cents) %></b> using GCash or Maya to the wallet below.</li>
+    <li>In the note or message, type this code so the office can find it: <code><%= payCode %></code></li>
+    <li>Copy the <b>reference number</b> from your e-wallet receipt and type it in the box below.</li>
+  </ol>
+  <div class="cols3">
+    <% wallets.forEach(function (w) { %><div class="issue" style="background:var(--surface-2);border-color:var(--brand)">
+      <b><%= name[w.method] %></b><br><%= w.account_name %><br><span style="font-size:1.2rem"><b><%= w.account_number %></b></span>
+      <% if (w.instructions) { %><br><small class="muted"><%= w.instructions %></small><% } %>
+      <% if (safe(w.qr_image)) { %><br><img src="<%= w.qr_image %>" alt="<%= name[w.method] %> QR code of <%= c.office_name %>" style="width:150px;height:150px;margin-top:.4rem;border-radius:8px;background:#fff"><% } %></div><% }); %>
+  </div>
+  <form method="POST" action="/student/charges/<%= c.id %>/pay" novalidate style="margin-top:1rem"><input type="hidden" name="_csrf" value="<%= csrf %>">
+    <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:600">How did you pay?</legend>
+      <% wallets.forEach(function (w) { %><label style="display:inline-flex;gap:.4rem;margin-right:1.2rem;font-weight:600"><input type="radio" name="method" value="<%= w.method %>" <%= old.method === w.method ? 'checked' : '' %>> <%= name[w.method] %></label><% }); %>
+      <% if (errors.method) { %><p class="field-error" role="alert"><%= errors.method %></p><% } %></fieldset>
+    <%- include('../partials/input', { name: 'wallet_ref', label: 'Reference number from your receipt', value: old.wallet_ref, E: errors, required: true, maxlength: 40, autocomplete: 'off', hint: 'Each reference number can be used only once. The office checks it in its own wallet.' }) %>
+    <p style="margin-top:1rem"><button class="btn" type="submit">I have paid</button> <a class="btn btn-ghost" href="/student/clearances/<%= c.request_id %>">Not yet</a></p>
+  </form>
+  <% } %>
+</section>
+<%- include('../partials/foot') %>
