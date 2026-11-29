@@ -3,6 +3,12 @@
   <h1>✅ <%= created.given_name %> <%= created.family_name %> was added</h1>
   <dl class="kv"><dt>Role</dt><dd><%= created.role %><%= created.office_code ? ' · ' + created.office_code : '' %></dd><dt>Login email</dt><dd><%= created.email %></dd>
     <dt>Mailbox</dt><dd><span class="badge b-unverified">Not verified</span> This address was registered in the system; it does not create or prove a real mailbox.</dd></dl>
+  <% var mail = locals.mail || null; %>
+  <% if (mail && mail.sent) { %>
+    <p class="flash" role="status" style="margin-top:1rem">✔ The temporary password was <b>e-mailed to <%= created.email %></b>. They must choose a new password at first login. It is not shown here.</p>
+  <% } else if (mail) { %>
+    <p class="flash" role="alert" style="margin-top:1rem">⚠ The e-mail could not be sent (<%= mail.error %>). Give the password below to the user privately instead.</p>
+  <% } %>
   <% if (tempPassword) { %>
     <div class="cred" style="margin-top:1rem"><p style="margin:0 0 .4rem"><b>Temporary password (shown once, not stored anywhere in readable form):</b></p><code><%= tempPassword %></code>
       <p class="small muted" style="margin:.5rem 0 0">Give it to the user privately. They must choose a new password at first login. Do not reload this page.</p></div>
