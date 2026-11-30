@@ -1,0 +1,5 @@
+<section class="panel next <%= next.tone %>" aria-live="polite">
+  <h2>👉 <%= next.title %></h2>
+  <p><%= next.text %></p>
+  <% if (next.action) { %><a class="btn" href="<%= next.action.href %>"><%= next.action.label %></a><% } %>
+</section>

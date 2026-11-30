@@ -3,6 +3,13 @@
   "version": "1.0.0",
   "description": "CSPC Digital Clearance Management System (CCIT 106)",
   "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+"overrides": {
+  "mysql2": "3.24.6",
+  "minimatch": "11.0.4"
+},
   "scripts": {
     "start": "node app.js",
     "dev": "nodemon app.js",
@@ -17,7 +24,7 @@
     "express": "^4.19.2",
     "express-mysql-session": "^3.0.3",
     "express-session": "^1.18.0",
-    "mysql2": "^3.11.0",
+   "mysql2": "3.24.6",
     "pdf-parse": "1.1.1",
     "qrcode": "^1.5.4"
   },

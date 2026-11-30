@@ -1,8 +1,10 @@
+
 const { db } = require('../db');
+const { COLLEGE_SIGNERS } = require('../lib/offices');
 
 const COLS = 'u.id, u.role, u.given_name, u.middle_name, u.family_name, u.email, u.email_status, u.student_no, u.employee_id, u.department, ' +
   'u.program_id, u.section_id, u.year_level, u.college, u.office_code, u.is_active, u.is_sample, u.must_change_password, u.created_at, ' +
-  "p.code AS program_code, CONCAT(p.code, ' ', sec.year_level, sec.name) AS section_label";
+  "p.code AS program_code, CONCAT(p.code, ' ', sec.year_level, ' ', sec.name) AS section_label";
 const FROM = ' FROM users u LEFT JOIN programs p ON p.id = u.program_id LEFT JOIN sections sec ON sec.id = u.section_id ';
 
 async function findByEmailWithHash(email) {
@@ -30,7 +32,6 @@ async function list({ q = '', role = '' } = {}) {
   return rows;
 }
 
-// Returns a Set of the given e-mails that already exist (used for duplicate suggestions).
 async function emailsTaken(emails, exceptId = 0) {
   if (!emails.length) return new Set();
   const [rows] = await db.query('SELECT email FROM users WHERE email IN (?) AND id <> ?', [emails, exceptId]);
@@ -51,6 +52,28 @@ async function create(u) {
     [...FIELDS.map((f) => u[f]), u.password_hash, u.must_change_password ? 1 : 0]);
   return r.insertId;
 }
+
+async function createMany(list) {
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    const ids = [];
+    for (const u of list) {
+      const [r] = await conn.query(
+        'INSERT INTO users (' + FIELDS.join(', ') + ', password_hash, must_change_password) VALUES (' + FIELDS.map(() => '?').join(',') + ',?,1)',
+        [...FIELDS.map((f) => u[f]), u.password_hash]);
+      ids.push(r.insertId);
+    }
+    await conn.commit();
+    return ids;
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    conn.release();
+  }
+}
+
 async function update(id, u) {
   const [r] = await db.query('UPDATE users SET ' + FIELDS.map((f) => f + ' = ?').join(', ') + ' WHERE id = ?', [...FIELDS.map((f) => u[f]), id]);
   return r.affectedRows === 1;
@@ -62,7 +85,12 @@ async function setEmailStatus(id, status) {
   await db.query('UPDATE users SET email_status = ? WHERE id = ?', [status, id]);
 }
 async function setActive(id, active) {
-  const [r] = await db.query('UPDATE users SET is_active = ? WHERE id = ?', [active ? 1 : 0, id]); return r.affectedRows === 1;
+  const [r] = await db.query('UPDATE users SET is_active = ? WHERE id = ?', [active ? 1 : 0, id]);
+  return r.affectedRows === 1;
+}
+async function isActive(id) {
+  const [rows] = await db.query('SELECT is_active FROM users WHERE id = ?', [id]);
+  return !!(rows[0] && rows[0].is_active);
 }
 async function setSignature(id, dataUrl) {
   await db.query('UPDATE users SET signature_image = ? WHERE id = ?', [dataUrl, id]);
@@ -72,7 +100,8 @@ async function signatureOf(id) {
   return rows[0] ? rows[0].signature_image : null;
 }
 async function adminIds() {
-  const [rows] = await db.query("SELECT id FROM users WHERE role = 'admin' AND is_active = 1"); return rows.map((r) => r.id);
+  const [rows] = await db.query("SELECT id FROM users WHERE role = 'admin' AND is_active = 1");
+  return rows.map((r) => r.id);
 }
 async function listByRole(role) {
   const [rows] = await db.query('SELECT id, given_name, family_name, department FROM users WHERE role = ? AND is_active = 1 ORDER BY family_name, given_name', [role]);
@@ -83,12 +112,14 @@ async function deptHeadIds(college) {
   return rows.map((r) => r.id);
 }
 
-// Who is responsible for this approval?  `a` needs office_code, instructor_id, student_college.
 async function recipientsFor(a) {
   if (a.office_code === 'INSTRUCTOR') return a.instructor_id ? [a.instructor_id] : [];
   let sql = "SELECT id FROM users WHERE role = 'staff' AND is_active = 1 AND office_code = ?";
   const params = [a.office_code];
-  if (a.office_code === 'DEAN') { sql += ' AND college = ?'; params.push(a.student_college); }
+  if (COLLEGE_SIGNERS.includes(a.office_code)) {
+    sql += ' AND college = ?';
+    params.push(a.student_college);
+  }
   const [rows] = await db.query(sql, params);
   return rows.map((r) => r.id);
 }
@@ -97,4 +128,10 @@ async function counts() {
   return Object.fromEntries(rows.map((r) => [r.role, r.n]));
 }
 
-module.exports = { setSignature, signatureOf, findByEmailWithHash, hashOf, findById, list, emailsTaken, studentNoTaken, employeeIdTaken, create, update, setPassword, setEmailStatus, setActive, adminIds, listByRole, deptHeadIds, recipientsFor, counts };
+module.exports = {
+  isActive, createMany, setSignature, signatureOf,
+  findByEmailWithHash, hashOf, findById, list,
+  emailsTaken, studentNoTaken, employeeIdTaken,
+  create, update, setPassword, setEmailStatus, setActive,
+  adminIds, listByRole, deptHeadIds, recipientsFor, counts
+};

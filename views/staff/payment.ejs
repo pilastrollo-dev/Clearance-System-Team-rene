@@ -1,0 +1,24 @@
+<%- include('../partials/head', { title }) %>
+<% var name = { gcash: 'GCash', maya: 'Maya' }; %>
+<section class="panel" style="max-width:760px">
+  <p><a href="/staff/payments">&larr; Back to payments</a></p>
+  <h1><%= pesos(p.amount_cents) %> · <%= p.description %></h1>
+  <dl class="kv"><dt>Student</dt><dd><%= p.given_name %> <%= p.family_name %> (<%= p.student_no %>)</dd><dt>Clearance</dt><dd><%= p.reference_no %></dd>
+    <dt>Paid by</dt><dd><%= name[p.method] %></dd><dt>Reference no.</dt><dd><code style="font-size:1.1rem"><%= p.wallet_ref %></code></dd><dt>Sent</dt><dd><%= fmt(p.submitted_at) %></dd>
+    <dt>Status</dt><dd><span class="badge <%= p.status === 'paid' ? 'b-cleared' : p.status === 'rejected' ? 'b-rejected' : 'b-requested' %>"><%= p.status === 'awaiting' ? 'To verify' : p.status === 'paid' ? 'Confirmed ✓' : 'Rejected' %></span></dd></dl>
+  <% if (errors._form) { %><div class="errors" role="alert"><%= errors._form %></div><% } %>
+  <% if (p.status === 'awaiting') { %>
+    <p class="issue" style="background:var(--surface-2);border-color:var(--brand)">Open your <%= name[p.method] %> account<% wallets.filter(function (w) { return w.method === p.method; }).forEach(function (w) { %> (<%= w.account_number %>)<% }); %> and look for <b><%= pesos(p.amount_cents) %></b> with reference <b><%= p.wallet_ref %></b>.</p>
+    <form method="POST" action="/staff/payments/<%= p.id %>" novalidate><input type="hidden" name="_csrf" value="<%= csrf %>">
+      <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600">What did you find?</legend>
+        <label style="display:flex;gap:.5rem;font-weight:600;margin:.3rem 0"><input type="radio" name="decision" value="confirm"> I found it: confirm the payment</label>
+        <label style="display:flex;gap:.5rem;font-weight:600;margin:.3rem 0"><input type="radio" name="decision" value="reject"> I could not find it: reject</label></fieldset>
+      <div class="field"><label for="reason">Reason (needed when rejecting; the student will read it)</label>
+        <textarea id="reason" name="reason" rows="2" maxlength="255" class="<%= errors.reason ? 'invalid' : '' %>"><%= old.reason || '' %></textarea>
+        <% if (errors.reason) { %><p class="field-error" role="alert"><%= errors.reason %></p><% } %></div>
+      <p><button class="btn" type="submit">Save decision</button></p>
+    </form>
+  <% } else if (p.status === 'paid') { %><p>Confirmed. <a class="btn btn-ghost btn-sm" href="/receipts/<%= p.id %>" target="_blank" rel="noopener">Receipt <%= p.receipt_no %></a></p>
+  <% } else { %><p>Rejected: <%= p.reject_reason %></p><% } %>
+</section>
+<%- include('../partials/foot') %>

@@ -1,6 +1,16 @@
+
 const { db } = require('../db');
 
 let termCache = { at: 0, row: null };
+
+// Counts used by the admin "getting started" checklist.
+async function setupStatus() {
+  const [[r]] = await db.query(
+    "SELECT (SELECT COUNT(*) FROM terms WHERE is_current = 1) AS term, (SELECT COUNT(*) FROM programs) AS programs, (SELECT COUNT(*) FROM sections) AS sections, (SELECT COUNT(*) FROM subjects) AS subjects, " +
+    "(SELECT COUNT(*) FROM users WHERE role = 'student') AS students, (SELECT COUNT(*) FROM users WHERE role = 'instructor') AS instructors, " +
+    "(SELECT COUNT(*) FROM teaching_assignments) AS assignments, (SELECT COUNT(*) FROM enrollments) AS enrollments, (SELECT COUNT(*) FROM office_wallets WHERE is_active = 1) AS wallets");
+  return r;
+}
 
 async function currentTerm() {
   if (Date.now() - termCache.at < 30000) return termCache.row;
@@ -37,38 +47,62 @@ async function subjectUsage(id) {
   const [[r]] = await db.query('SELECT (SELECT COUNT(*) FROM enrollments WHERE subject_id = ?) AS enrollments, (SELECT COUNT(*) FROM teaching_assignments WHERE subject_id = ?) AS assignments, (SELECT COUNT(*) FROM approvals WHERE subject_id = ?) AS approvals', [id, id, id]);
   return r;
 }
-// Only an unused subject can be deleted (history must stay traceable).
 async function deleteSubject(id) {
   const [r] = await db.query('DELETE s FROM subjects s WHERE s.id = ? AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.subject_id = s.id) AND NOT EXISTS (SELECT 1 FROM teaching_assignments t WHERE t.subject_id = s.id) AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.subject_id = s.id)', [id]);
   return r.affectedRows === 1;
 }
 
-// ----- bulk import (validation is in lib/importer.js; these only read lookups and write validated rows) -----
+// ----- bulk import -----
 async function importContext(termId) {
   const [subs] = await db.query('SELECT id, code FROM subjects');
   const [stus] = await db.query("SELECT id, student_no FROM users WHERE role = 'student' AND student_no IS NOT NULL");
   const [inst] = await db.query("SELECT id, employee_id, email FROM users WHERE role = 'instructor'");
   const [enr] = termId ? await db.query('SELECT student_id, subject_id FROM enrollments WHERE term_id = ?', [termId]) : [[]];
   const [asg] = termId ? await db.query('SELECT instructor_id, subject_id, section_id FROM teaching_assignments WHERE term_id = ?', [termId]) : [[]];
+  const [allUsers] = await db.query('SELECT email, student_no, employee_id FROM users');
+  const [offs] = await db.query('SELECT code, name FROM offices WHERE is_active = 1');
+
   const instructorsByKey = new Map();
-  inst.forEach((i) => { if (i.employee_id) instructorsByKey.set(String(i.employee_id).toLowerCase(), i.id); instructorsByKey.set(String(i.email).toLowerCase(), i.id); });
+  inst.forEach((i) => {
+    if (i.employee_id) instructorsByKey.set(String(i.employee_id).toLowerCase(), i.id);
+    instructorsByKey.set(String(i.email).toLowerCase(), i.id);
+  });
+
   return {
-    subjectCodes: new Set(subs.map((s) => s.code.toUpperCase())), subjectsByCode: new Map(subs.map((s) => [s.code.toUpperCase(), s.id])),
+    studentNos: new Set(allUsers.filter((u) => u.student_no).map((u) => String(u.student_no).toUpperCase())),
+    emails: new Set(allUsers.map((u) => String(u.email).toLowerCase())),
+    employeeIds: new Set(allUsers.filter((u) => u.employee_id).map((u) => String(u.employee_id).toUpperCase())),
+    officesByKey: new Map(offs.flatMap((o) => [[o.code.toUpperCase(), o.code], [o.name.replace(/\s+/g, '').toUpperCase(), o.code]])),
+    defaultCollege: '',
+    subjectCodes: new Set(subs.map((s) => s.code.toUpperCase())),
+    subjectsByCode: new Map(subs.map((s) => [s.code.toUpperCase(), s.id])),
     studentsByNo: new Map(stus.map((s) => [String(s.student_no).toUpperCase(), s.id])),
-    sectionsByKey: new Map((await sections()).map((s) => [s.label.replace(/\s+/g, '').toUpperCase(), s.id])), instructorsByKey,
-    enrolledKeys: new Set(enr.map((e) => e.student_id + ':' + e.subject_id)), assignedKeys: new Set(asg.map((a) => a.instructor_id + ':' + a.subject_id + ':' + a.section_id)),
+    sectionsByKey: new Map((await sections()).map((s) => [s.label.replace(/\s+/g, '').toUpperCase(), s.id])),
+    instructorsByKey,
+    enrolledKeys: new Set(enr.map((e) => e.student_id + ':' + e.subject_id)),
+    assignedKeys: new Set(asg.map((a) => a.instructor_id + ':' + a.subject_id + ':' + a.section_id)),
   };
 }
+
 async function bulk(sql, rows) {
   const conn = await db.getConnection();
-  try { await conn.beginTransaction(); for (const r of rows) await conn.query(sql, r); await conn.commit(); return rows.length; }
-  catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
+  try {
+    await conn.beginTransaction();
+    for (const r of rows) await conn.query(sql, r);
+    await conn.commit();
+    return rows.length;
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    conn.release();
+  }
 }
 const importSubjects = (rows) => bulk('INSERT INTO subjects (code, title) VALUES (?,?)', rows.map((r) => [r.code, r.title]));
 const importEnrollments = (rows, termId) => bulk('INSERT INTO enrollments (student_id, subject_id, section_id, term_id) VALUES (?,?,?,?)', rows.map((r) => [r.student_id, r.subject_id, r.section_id, termId]));
 const importAssignments = (rows, termId) => bulk('INSERT INTO teaching_assignments (instructor_id, subject_id, section_id, term_id) VALUES (?,?,?,?)', rows.map((r) => [r.instructor_id, r.subject_id, r.section_id, termId]));
 
-// ----- enrollment (history is kept: rows are tied to a term and never rewritten) -----
+// ----- enrollment -----
 async function enrollmentsFor(studentId, termId) {
   const [r] = await db.query(
     'SELECT e.id, e.subject_id, e.section_id, e.term_id, s.code AS subject_code, s.title, ' +
@@ -95,7 +129,7 @@ async function unenroll(id, studentId) {
   const [r] = await db.query(
     "DELETE e FROM enrollments e WHERE e.id = ? AND e.student_id = ? AND NOT EXISTS (SELECT 1 FROM clearance_requests c WHERE c.student_id = e.student_id AND c.term_id = e.term_id)",
     [id, studentId]);
-  return r.affectedRows === 1; // refused once a clearance exists for that term (history must stay traceable)
+  return r.affectedRows === 1;
 }
 
 async function assignmentsOf(instructorId, termId) {
@@ -116,7 +150,6 @@ async function unassign(id, instructorId) {
   return r.affectedRows === 1;
 }
 
-// Students of an instructor (only through real enrollment) with their latest clearance state.
 async function studentsOfInstructor(instructorId, termId, { q = '', subject_id = 0, section_id = 0 } = {}) {
   let sql =
     "SELECT DISTINCT u.id, u.given_name, u.family_name, u.student_no, u.year_level, s.code AS subject_code, CONCAT(p.code, ' ', sec.year_level, sec.name) AS section_label, " +
@@ -133,5 +166,11 @@ async function studentsOfInstructor(instructorId, termId, { q = '', subject_id =
   return r;
 }
 
-module.exports = { findSubject, updateSubject, subjectUsage, deleteSubject, importContext, importSubjects, importEnrollments, importAssignments, currentTerm, termLabel, terms, addTerm, setCurrentTerm, programs, addProgram, sections, addSection, subjects, addSubject,
-  enrollmentsFor, assignmentsForSubjects, enroll, unenroll, assignmentsOf, assign, unassign, studentsOfInstructor };
+module.exports = {
+  setupStatus, findSubject, updateSubject, subjectUsage, deleteSubject,
+  importContext, importSubjects, importEnrollments, importAssignments,
+  currentTerm, termLabel, terms, addTerm, setCurrentTerm,
+  programs, addProgram, sections, addSection, subjects, addSubject,
+  enrollmentsFor, assignmentsForSubjects, enroll, unenroll,
+  assignmentsOf, assign, unassign, studentsOfInstructor
+};

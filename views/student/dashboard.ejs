@@ -1,4 +1,7 @@
+<% if (typeof next === 'undefined') { locals.next = null; } %>
+
 <%- include('../partials/head', { title }) %>
+<% if (next) { %><%- include('../partials/next', { next }) %><% } %>
 <section class="panel">
   <div class="row"><h1><%= profile.given_name %> <%= profile.family_name %></h1>
     <% if (openId) { %><a class="btn" href="/student/clearances/<%= openId %>">Open my clearance</a><% } else { %><a class="btn" href="/student/clearances/new">+ New clearance</a><% } %></div>
@@ -10,6 +13,7 @@
   </dl>
 </section>
 
+
 <section class="panel">
   <h2>My subjects and instructors · <%= term %></h2>
   <% if (!enrollments.length) { %><p class="empty">You are not enrolled in any subject yet. Ask the administrator to enroll you; your instructors are taken from your enrollment.</p>
@@ -20,6 +24,7 @@
       <td><%= e.instructors || 'No instructor assigned yet' %></td></tr><% }); %>
   </tbody></table></div><% } %>
 </section>
+
 
 <section class="panel">
   <h2>Clearance history</h2>

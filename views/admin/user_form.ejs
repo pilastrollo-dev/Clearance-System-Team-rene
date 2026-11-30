@@ -31,19 +31,23 @@
       <div data-for="instructor staff admin"><%- include('../partials/input', { name: 'employee_id', label: 'Employee ID', value: old.employee_id, E: errors, maxlength: 20 }) %></div>
       <div data-for="instructor staff"><%- include('../partials/input', { name: 'department', label: 'Department (optional)', value: old.department, E: errors, maxlength: 100 }) %></div>
       <div data-for="staff"><%- include('../partials/select', { name: 'office_code', label: 'Office this person signs for', value: old.office_code, E: errors, options: offices.map(function (o) { return { value: o.code, label: o.name }; }) }) %></div>
-      <div data-for="staff" data-office="DEAN DEPT"><%- include('../partials/select', { name: 'college', label: 'College (Dean / Department Head)', value: old.college, E: errors, options: [...new Set(programs.map(function (p) { return p.college; }))].map(function (c) { return { value: c, label: c }; }) }) %></div>
+      <div data-for="staff" data-office="DEAN DEPT SC"><%- include('../partials/select', { name: 'college', label: 'College (Dean, Department Head, Student Council)', value: old.college, E: errors, options: [...new Set(programs.map(function (p) { return p.college; }))].map(function (c) { return { value: c, label: c }; }) }) %></div>
     </div>
     <% if (mode === 'edit' && old.role === 'student') { %><p><a href="/admin/users/<%= userId %>/enrollment">Manage enrolled subjects &rarr;</a></p><% } %>
     <% if (mode === 'edit' && old.role === 'instructor') { %><p><a href="/admin/users/<%= userId %>/assignments">Manage teaching assignments &rarr;</a></p><% } %>
 
-    <h2 style="margin-top:1.4rem"><%= mode === 'new' ? 'Initial password' : 'Change password (leave blank to keep)' %></h2>
+    <h2 style="margin-top:1.4rem">Password</h2>
     <% if (mode === 'new') { %>
-      <label style="display:flex;gap:.5rem;font-weight:600"><input type="checkbox" name="temp_password" value="1" <%= old.temp_password === '1' ? 'checked' : '' %>> Generate a temporary password (shown once; the user must change it at first login)</label>
-    <% } %>
-    <div class="cols">
-      <%- include('../partials/password', { label: 'Password', pname: 'password', E: errors, checklist: true, rules: rules }) %>
-      <%- include('../partials/password', { label: 'Confirm password', pname: 'password2', E: errors }) %>
-    </div>
+      <label style="display:flex;gap:.5rem;font-weight:600"><input type="checkbox" name="temp_password" value="1" <%= old.temp_password === '1' ? 'checked' : '' %>> Create a temporary password for me (recommended)</label>
+      <p class="hint">It is shown once after saving, and the person must choose their own password at first login.</p>
+    <% } else { %><p class="hint">Leave this alone to keep the current password.</p><% } %>
+    <details <%= (errors.password || errors.password2 || (mode === 'new' && old.temp_password !== '1')) ? 'open' : '' %>>
+      <summary><%= mode === 'new' ? 'I want to type a password myself' : 'Change the password' %></summary>
+      <div class="cols">
+        <%- include('../partials/password', { label: 'Password', pname: 'password', E: errors, checklist: true, rules: rules }) %>
+        <%- include('../partials/password', { label: 'Confirm password', pname: 'password2', E: errors }) %>
+      </div>
+    </details>
     <p style="margin-top:1.2rem"><button class="btn" type="submit"><%= mode === 'new' ? 'Add user' : 'Save changes' %></button> <a class="btn btn-ghost" href="/admin/users">Cancel</a></p>
   </form>
   <% if (mode === 'edit' && target) { %>
