@@ -10,8 +10,16 @@ const fails = new Map();
 const MAX_FAILS = 5, WINDOW = 15 * 60 * 1000;
 const tooMany = (key) => { const f = fails.get(key); if (!f) return false; if (Date.now() - f.first > WINDOW) { fails.delete(key); return false; } return f.n >= MAX_FAILS; };
 const noteFail = (key) => { const f = fails.get(key); if (!f || Date.now() - f.first > WINDOW) fails.set(key, { n: 1, first: Date.now() }); else f.n++; };
+// Public homepage
+router.get('/', (req, res) => {
+  if (req.session.user) {
+    return res.redirect(homeFor(req.session.user));
+  }
 
-router.get('/', (req, res) => (req.session.user ? res.redirect(homeFor(req.session.user)) : res.render('home')));
+  return res.render('home', {
+    term: res.locals.term || ''
+  });
+});
 router.get('/login', (req, res) => {
   if (req.session.user) return res.redirect(homeFor(req.session.user));
   res.render('login', { title: 'Log in', errors: [], old: {} });
