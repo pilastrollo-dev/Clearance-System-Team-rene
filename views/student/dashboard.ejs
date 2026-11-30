@@ -1,3 +1,5 @@
+<% if (typeof next === 'undefined') { locals.next = null; } %>
+
 <%- include('../partials/head', { title }) %>
 <% if (next) { %><%- include('../partials/next', { next }) %><% } %>
 <section class="panel">

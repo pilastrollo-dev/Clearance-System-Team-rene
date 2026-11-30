@@ -1,51 +1,182 @@
+
+<% if (typeof preview === 'undefined') { locals.preview = false; } %>
+<% if (typeof college === 'undefined') { locals.college = ''; } %>
+<% if (typeof colleges === 'undefined') { locals.colleges = []; } %>
+<% if (typeof program_id === 'undefined') { locals.program_id = ''; } %>
+<% if (typeof programs === 'undefined') { locals.programs = []; } %>
+<% if (typeof section_id === 'undefined') { locals.section_id = ''; } %>
+<% if (typeof sections === 'undefined') { locals.sections = []; } %>
 <%- include('../partials/head', { title }) %>
 <%
-  var cols = { students: 'given_name, family_name, student_no, email (optional)', instructors: 'given_name, family_name, employee_id, email (optional), department (optional)', staff: 'given_name, family_name, employee_id, office (code such as REG or SC), email (optional), department (optional)', subjects: 'code, title', enrollments: 'student_no, subject_code, section (e.g. BSIT 2C)', assignments: 'instructor (employee ID or email), subject_code, section' };
+  var cols = {
+    students: 'given_name, family_name, student_no, email (optional)',
+    instructors: 'given_name, family_name, employee_id, email (optional), department (optional)',
+    staff: 'given_name, family_name, employee_id, office (code such as REG or SC), email (optional), department (optional)',
+    subjects: 'code, title',
+    enrollments: 'student_no, subject_code, section (e.g. BSIT 2C)',
+    assignments: 'instructor (employee ID or email), subject_code, section'
+  };
   var badge = { ok: 'b-cleared', skip: 'b-pending', error: 'b-rejected' };
   var label = { ok: 'Will import', skip: 'Skipped', error: 'Error' };
 %>
+
 <section class="panel">
   <h1>Bulk import</h1>
   <p class="muted"><b>Accounts</b> (students, instructors, office staff) are created <b>as soon as you upload</b>, and you get each person's temporary password. Subjects, enrollments and assignments show a preview first.</p>
-  <% if (error) { %><div class="errors" role="alert"><%= error %></div><% } %>
-  <% if (info) { %><p class="flash" role="status"><%= info %></p><% } %>
-  <form method="POST" action="/admin/import/check" novalidate id="import-form"><input type="hidden" name="_csrf" value="<%= csrf %>">
+
+  <% if (error) { %>
+    <div class="errors" role="alert"><%= error %></div>
+  <% } %>
+
+  <% if (info) { %>
+    <p class="flash" role="status"><%= info %></p>
+  <% } %>
+
+  <form method="POST" action="/admin/import/check" novalidate id="import-form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
     <input type="hidden" name="pdf_base64" id="pdf_base64" value="">
-    <%- include('../partials/select', { name: 'kind', label: 'What do you want to import?', value: kind, blank: null, options: Object.keys(kinds).map(function (k) { return { value: k, label: kinds[k].label }; }) }) %>
+
+    <%- include('../partials/select', {
+      name: 'kind',
+      label: 'What do you want to import?',
+      value: kind,
+      blank: null,
+      options: Object.keys(kinds).map(function (k) {
+        return { value: k, label: kinds[k].label };
+      })
+    }) %>
+
     <div id="student-fields" class="cols">
-      <%- include('../partials/select', { name: 'program_id', label: 'Program of these students', value: program_id, E: errors, options: programs.map(function (p) { return { value: p.id, label: p.code + ' — ' + p.name }; }) }) %>
-      <%- include('../partials/select', { name: 'section_id', label: 'Section of these students', value: section_id, E: errors, options: sections.map(function (x) { return { value: x.id, label: x.label }; }) }) %>
+      <%- include('../partials/select', {
+        name: 'program_id',
+        label: 'Program of these students',
+        value: program_id,
+        E: errors,
+        blank: null,
+        options: programs.map(function (p) {
+          return { value: p.id, label: p.code + ' — ' + p.name };
+        })
+      }) %>
+
+      <%- include('../partials/select', {
+        name: 'section_id',
+        label: 'Section of these students',
+        value: section_id,
+        E: errors,
+        blank: null,
+        options: sections.map(function (x) {
+          return { value: x.id, label: x.label };
+        })
+      }) %>
     </div>
+
     <div id="staff-fields" class="cols">
-      <%- include('../partials/select', { name: 'college', label: 'College (only for Dean, Department Head and Student Council rows)', value: college, E: errors, blank: '— none —', options: colleges.map(function (c) { return { value: c, label: c }; }) }) %>
+      <%- include('../partials/select', {
+        name: 'college',
+        label: 'College (only for Dean, Department Head and Student Council rows)',
+        value: college,
+        E: errors,
+        blank: null,
+        options: colleges.map(function (c) {
+          return { value: c, label: c };
+        })
+      }) %>
     </div>
-    <p class="hint">Columns: <b id="cols-hint"><%= cols[kind] %></b>. <a id="tpl" href="/admin/import/template/<%= kind %>">Download a template CSV</a></p>
+
+    <p class="hint">
+      Columns: <b id="cols-hint"><%= cols[kind] %></b>.
+      <a id="tpl" href="/admin/import/template/<%= kind %>">Download a template CSV</a>
+    </p>
+
     <div class="cols">
-      <div class="field"><label for="csv_file">Choose a CSV file</label><input type="file" id="csv_file" accept=".csv,.txt,text/csv,text/plain"></div>
-      <div class="field" id="pdf-box"><label for="pdf_file">…or a PDF list</label><input type="file" id="pdf_file" accept="application/pdf"><p class="hint">Only PDFs with selectable text can be read (not scans).</p></div>
+      <div class="field">
+        <label for="csv_file">Choose a CSV file</label>
+        <input type="file" id="csv_file" accept=".csv,.txt,text/csv,text/plain">
+      </div>
+
+      <div class="field" id="pdf-box">
+        <label for="pdf_file">…or a PDF list</label>
+        <input type="file" id="pdf_file" accept="application/pdf">
+        <p class="hint">Only PDFs with selectable text can be read (not scans).</p>
+      </div>
     </div>
-    <details <%= (text || results) ? 'open' : '' %>><summary>Edit or paste the rows by hand</summary>
-      <div class="field"><textarea id="csv_text" name="csv_text" rows="8" spellcheck="false" aria-label="Rows (CSV)" style="font-family:ui-monospace,Consolas,monospace"><%= text %></textarea></div></details>
-    <label id="preview-box" style="display:flex;gap:.5rem;font-weight:600;margin-top:.6rem"><input type="checkbox" name="preview" value="1" <%= preview ? 'checked' : '' %>> Show me a preview first (a good idea for PDFs)</label>
+
+    <details <%= (text || results) ? 'open' : '' %>>
+      <summary>Edit or paste the rows by hand</summary>
+      <div class="field">
+        <textarea id="csv_text" name="csv_text" rows="8" spellcheck="false" aria-label="Rows (CSV)" style="font-family:ui-monospace,Consolas,monospace"><%= text %></textarea>
+      </div>
+    </details>
+
+    <label id="preview-box" style="display:flex;gap:.5rem;font-weight:600;margin-top:.6rem">
+      <input type="checkbox" name="preview" value="1" <%= preview ? 'checked' : '' %>>
+      Show me a preview first (a good idea for PDFs)
+    </label>
+
     <p><button class="btn" type="submit" id="check-btn">Check</button></p>
   </form>
 </section>
 
 <% if (results) { %>
-<section class="panel">
-  <h2>Preview</h2>
-  <p><span class="badge b-cleared"><%= summary.ok %> will import</span> <span class="badge b-pending"><%= summary.skip %> skipped (already there)</span> <span class="badge b-rejected"><%= summary.error %> with errors</span></p>
-  <div class="table-wrap"><table><caption class="sr-only">Import preview</caption>
-    <thead><tr><th>Line</th><th>Row</th><th>Result</th></tr></thead><tbody>
-    <% results.slice(0, 300).forEach(function (r) { %><tr><td><%= r.line %></td><td class="small"><%= r.cells.join(' · ') %></td>
-      <td><span class="badge <%= badge[r.status] %>"><%= label[r.status] %></span> <small><%= r.message %></small></td></tr><% }); %></tbody></table></div>
-  <% if (results.length > 300) { %><p class="muted small">Showing the first 300 of <%= results.length %> rows. All rows are processed on import.</p><% } %>
-  <% if (summary.ok > 0) { %>
-  <form method="POST" action="/admin/import/commit" data-confirm="Import <%= summary.ok %> row(s)? Rows with errors will not be imported."><input type="hidden" name="_csrf" value="<%= csrf %>">
-    <input type="hidden" name="kind" value="<%= kind %>"><input type="hidden" name="csv_text" value="<%= text %>"><input type="hidden" name="program_id" value="<%= program_id %>"><input type="hidden" name="section_id" value="<%= section_id %>"><input type="hidden" name="college" value="<%= college %>">
-    <button class="btn" type="submit"><%= ['students', 'instructors', 'staff'].indexOf(kind) !== -1 ? 'Create ' + summary.ok + ' account(s)' : 'Import ' + summary.ok + ' valid row(s)' %></button>
-    <% if (summary.error) { %><span class="muted small"> The <%= summary.error %> row(s) with errors are left out. Fix them and upload again.</span><% } %></form>
-  <% } else { %><p class="empty">Nothing valid to import. Fix the rows and try again.</p><% } %>
-</section>
+  <section class="panel">
+    <h2>Preview</h2>
+
+    <p>
+      <span class="badge b-cleared"><%= summary.ok %> will import</span>
+      <span class="badge b-pending"><%= summary.skip %> skipped (already there)</span>
+      <span class="badge b-rejected"><%= summary.error %> with errors</span>
+    </p>
+
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">Import preview</caption>
+        <thead>
+          <tr><th>Line</th><th>Row</th><th>Result</th></tr>
+        </thead>
+        <tbody>
+          <% results.slice(0, 300).forEach(function (r) { %>
+            <tr>
+              <td><%= r.line %></td>
+              <td class="small"><%= r.cells.join(' · ') %></td>
+              <td>
+                <span class="badge <%= badge[r.status] %>"><%= label[r.status] %></span>
+                <small><%= r.message %></small>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+
+    <% if (results.length > 300) { %>
+      <p class="muted small">Showing the first 300 of <%= results.length %> rows. All rows are processed on import.</p>
+    <% } %>
+
+    <% if (summary.ok > 0) { %>
+      <form method="POST" action="/admin/import/commit" data-confirm="Import <%= summary.ok %> row(s)? Rows with errors will not be imported.">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input type="hidden" name="kind" value="<%= kind %>">
+        <input type="hidden" name="csv_text" value="<%= text %>">
+        <input type="hidden" name="program_id" value="<%= program_id %>">
+        <input type="hidden" name="section_id" value="<%= section_id %>">
+        <input type="hidden" name="college" value="<%= college %>">
+
+        <button class="btn" type="submit">
+          <%= ['students', 'instructors', 'staff'].indexOf(kind) !== -1
+            ? 'Create ' + summary.ok + ' account(s)'
+            : 'Import ' + summary.ok + ' valid row(s)' %>
+        </button>
+
+        <% if (summary.error) { %>
+          <span class="muted small">
+            The <%= summary.error %> row(s) with errors are left out. Fix them and upload again.
+          </span>
+        <% } %>
+      </form>
+    <% } else { %>
+      <p class="empty">Nothing valid to import. Fix the rows and try again.</p>
+    <% } %>
+  </section>
 <% } %>
+
 <%- include('../partials/foot') %>
