@@ -13,6 +13,8 @@ const Audit = require('../models/audit');
 const Settings = require('../models/settings');
 const Service = require('../services/clearanceService');
 const Scheduler = require('../services/scheduler');
+const { COLLEGE_OFFICES } = require('../lib/offices');
+const Mailer = require('../services/mailer');
 
 const router = Router();
 const ROLES = ['student', 'instructor', 'staff', 'admin'];
@@ -22,14 +24,51 @@ const nf = (res, m = 'That record does not exist.') => res.status(404).render('e
 const num = (v) => Number(v) || 0;
 
 // ---------- dashboard ----------
+
 router.get('/', async (req, res, next) => {
   try {
     const now = new Date();
-    const [counts, stats, cands, settings] = await Promise.all([Users.counts(), Clearances.reportStats({}, now), Clearances.overdueCandidates(), Settings.get()]);
-    const overdue = cands.filter((a) => R.isOverdue(a, now)).map((a) => ({ ...a, hours: Math.floor((now - new Date(a.due_at)) / 3600000) }));
-    res.render('admin/dashboard', { title: 'Admin dashboard', counts, stats, overdue, settings });
-  } catch (e) { next(e); }
+
+    const [counts, stats, cands, settings] = await Promise.all([
+      Users.counts(),
+      Clearances.reportStats({}, now),
+      Clearances.overdueCandidates(),
+      Settings.get()
+    ]);
+
+    const overdue = cands
+      .filter((a) => R.isOverdue(a, now))
+      .map((a) => ({
+        ...a,
+        hours: Math.floor((now - new Date(a.due_at)) / 3600000)
+      }));
+
+    const st = await Academics.setupStatus();
+
+    const checklist = [
+      { done: Number(st.term) > 0, label: 'Set the current term', href: '/admin/academics' },
+      { done: Number(st.programs) > 0 && Number(st.sections) > 0, label: 'Add programs and sections', href: '/admin/academics' },
+      { done: Number(st.subjects) > 0, label: 'Add subjects', href: '/admin/import?kind=subjects' },
+      { done: Number(st.students) > 0, label: 'Create student accounts', href: '/admin/import?kind=students' },
+      { done: Number(st.instructors) > 0, label: 'Create instructor accounts', href: '/admin/import?kind=instructors' },
+      { done: Number(st.assignments) > 0, label: 'Assign instructors to subjects', href: '/admin/import?kind=assignments' },
+      { done: Number(st.enrollments) > 0, label: 'Enroll students in subjects', href: '/admin/import?kind=enrollments' },
+      { done: Number(st.wallets) > 0, label: 'Add the e-wallet of each office that charges a fee', href: '/admin/fees' }
+    ];
+
+    res.render('admin/dashboard', {
+      title: 'Admin dashboard',
+      counts,
+      stats,
+      overdue,
+      settings,
+      checklist
+    });
+  } catch (e) {
+    next(e);
+  }
 });
+
 
 router.post('/reminders/run', async (req, res, next) => {
   try {
@@ -44,7 +83,14 @@ router.get('/users', async (req, res, next) => {
   try {
     const q = String(req.query.q || '').trim().slice(0, 60);
     const role = ROLES.includes(req.query.role) ? req.query.role : '';
-    res.render('admin/users', { title: 'Users', users: await Users.list({ q, role }), q, role, roles: ROLES });
+  res.render('admin/users', {
+  title: 'Users',
+  users: await Users.list({ q, role }),
+  q,
+  role,
+  roles: ROLES,
+  mailOn: Mailer.enabled()
+});
   } catch (e) { next(e); }
 });
 
@@ -106,7 +152,7 @@ async function validate(f, { id = 0, mode, pw, pw2, temp }, L) {
     if (f.role === 'staff') {
       if (!L.offices.some((o) => o.code === f.office_code)) errors.office_code = 'Choose the office this person signs for.';
       else row.office_code = f.office_code;
-      if (['DEAN', 'DEPT'].includes(f.office_code)) {
+     if (COLLEGE_OFFICES.includes(f.office_code)) {
         if (!L.programs.some((p) => p.college === f.college)) errors.college = 'Choose the college.'; else row.college = f.college;
       }
     }
@@ -187,6 +233,65 @@ router.post('/users/:id', async (req, res, next) => {
     req.session.flash = 'Changes saved.';
     res.redirect(303, '/admin/users');
   } catch (e) { next(e); }
+});
+
+router.post('/users/:id/reset-password', async (req, res, next) => {
+  try {
+    const id = num(req.params.id);
+
+    if (id === req.session.user.id) {
+      req.session.flash = 'Use “Change password” in the top-right menu for your own account.';
+      return res.redirect(303, '/admin/users');
+    }
+
+    const u = await Users.findById(id);
+    if (!u) return nf(res);
+
+    const plain = tempPassword();
+
+    await Users.setPassword(id, await bcrypt.hash(plain, 10), true);
+
+    await Notify.add(
+      id,
+      'Password reset',
+      'An administrator reset your password. Log in with the temporary password and choose a new one.'
+    );
+
+    let mail = null;
+
+    if (Mailer.enabled()) {
+      const r = await Mailer.sendTempPassword({
+        to: u.email,
+        name: u.given_name,
+        password: plain,
+        reset: true
+      });
+
+      mail = { sent: r.ok, error: r.error || '' };
+    }
+
+    await Audit.write({
+      actor: req.session.user,
+      action: 'password_reset',
+      entity: 'user',
+      entityId: id,
+      details: u.email + (mail
+        ? (mail.sent ? ' (e-mailed)' : ' (e-mail failed)')
+        : ' (shown to admin)'),
+      ip: req.ip
+    });
+
+    res.set('Cache-Control', 'no-store');
+
+    res.render('admin/password_reset', {
+      title: 'Password reset',
+      target: u,
+      mail,
+      tempPassword: mail && mail.sent ? null : plain
+    });
+  } catch (e) {
+    next(e);
+  }
 });
 
 router.post('/users/:id/toggle', async (req, res, next) => {

@@ -1,9 +1,13 @@
 // Admin: academic structure, enrollment, teaching assignments, clearance purposes and required signatories.
 const { Router } = require('express');
 const Users = require('../models/users');
+const Mailer = require('../services/mailer');
 const Academics = require('../models/academics');
 const Purposes = require('../models/purposes');
 const Audit = require('../models/audit');
+const Notify = require('../models/notifications');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const I = require('../lib/importer');
 const { pdfToText } = require('../services/pdfText');
 
@@ -152,7 +156,7 @@ async function purposesPage(res, status, errPurpose = 0, errors = {}, oldP = nul
 router.get('/purposes', (req, res, next) => purposesPage(res, 200).catch(next));
 
 function readPurpose(b, offices) {
-  const fields = { name: str(b.name, 60), requires_explanation: b.requires_explanation === '1' ? 1 : 0, is_active: b.is_active === '1' ? 1 : 0,
+  const fields = { name: str(b.name, 60), requires_explanation: b.requires_explanation === '1' ? 1 : 0, requires_letter: b.requires_letter === '1' ? 1 : 0, is_active: b.is_active === '1' ? 1 : 0,
     instructor_stage: str(b.instructor_stage, 2), deadline_days: str(b.deadline_days, 3) };
   const stages = {}, e = {};
   offices.filter((o) => o.is_active).forEach((o) => { const v = str(b['stage_' + o.code], 2); if (v !== '') stages[o.code] = v; });
@@ -163,13 +167,13 @@ function readPurpose(b, offices) {
   if (!Object.keys(stages).length && fields.instructor_stage === '') e.signatories = 'Require at least one office or the instructors.';
   return { fields, stages, errors: e };
 }
-const toDb = (r) => ({ name: r.fields.name, requires_explanation: r.fields.requires_explanation, is_active: r.fields.is_active, instructor_stage: r.fields.instructor_stage === '' ? null : Number(r.fields.instructor_stage), deadline_days: r.fields.deadline_days === '' ? null : Number(r.fields.deadline_days) });
+const toDb = (r) => ({ name: r.fields.name, requires_explanation: r.fields.requires_explanation, requires_letter: r.fields.requires_letter, is_active: r.fields.is_active, instructor_stage: r.fields.instructor_stage === '' ? null : Number(r.fields.instructor_stage), deadline_days: r.fields.deadline_days === '' ? null : Number(r.fields.deadline_days) });
 
 router.post('/purposes', async (req, res, next) => {
   try {
     const name = str(req.body.name, 60);
     if (name.length < 2) return purposesPage(res, 422, 0, {}, null, { name, error: 'Enter a name for the new purpose.' });
-    try { await Purposes.create({ name, requires_explanation: req.body.requires_explanation === '1', instructor_stage: 1, deadline_days: 30 }); }
+    try { await Purposes.create({ name, requires_explanation: req.body.requires_explanation === '1', requires_letter: req.body.requires_letter === '1', instructor_stage: 1, deadline_days: 30 }); }
     catch (x) { if (isDup(x)) return purposesPage(res, 422, 0, {}, null, { name, error: 'That purpose already exists.' }); throw x; }
     await audit(req, 'purpose_added', 'purpose', name);
     req.session.flash = 'Purpose added. Now choose its required signatories below.'; res.redirect(303, '/admin/purposes');
@@ -231,41 +235,109 @@ router.post('/academics/subjects/:id/delete', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// ---------- bulk import: CSV (subjects, enrollments, assignments) and PDF (subjects) ----------
+// ---------- bulk import: CSV (all kinds) and PDF (subjects, student lists, instructor lists) ----------
+// Account lists (students, instructors, office staff) are created IMMEDIATELY on upload, with one-time temporary passwords,
+// unless the admin ticks "show me a preview first". Subjects, enrollments and assignments always go through the preview.
 const KIND_KEYS = Object.keys(I.KINDS);
-const importPage = (res, status, ctx = {}) => res.status(status).render('admin/import', { title: 'Bulk import', kinds: I.KINDS, kind: 'subjects', text: '', results: null, summary: null, info: '', error: '', ...ctx });
+const PDF_KINDS = ['subjects', 'students', 'instructors'];
+const ACCOUNT = {
+  students: { role: 'student', noun: 'student', idLabel: 'Student no.' },
+  instructors: { role: 'instructor', noun: 'instructor', idLabel: 'Employee ID' },
+  staff: { role: 'staff', noun: 'office staff', idLabel: 'Employee ID' },
+};
+const isAccountKind = (k) => !!ACCOUNT[k];
+const tempPassword = () => crypto.randomBytes(9).toString('base64url') + '#Aa1';
 
-router.get('/import', (req, res) => importPage(res, 200, { kind: KIND_KEYS.includes(req.query.kind) ? req.query.kind : 'subjects' }));
+async function importPage(res, status, ctx = {}) {
+  const [programs, sections] = await Promise.all([Academics.programs(), Academics.sections()]);
+  res.status(status).render('admin/import', { title: 'Bulk import', kinds: I.KINDS, kind: 'subjects', preview: false, text: '', results: null, summary: null, info: '', error: '', errors: {},
+    program_id: '', section_id: '', college: '', colleges: [...new Set(programs.map((p) => p.college))], programs, sections, ...ctx });
+}
+
+router.get('/import', (req, res, next) => importPage(res, 200, { kind: KIND_KEYS.includes(req.query.kind) ? req.query.kind : 'subjects' }).catch(next));
 router.get('/import/template/:kind', (req, res) => {
   if (!I.TEMPLATES[req.params.kind]) return nf(res);
   res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="' + req.params.kind + '-template.csv"' }).send(I.TEMPLATES[req.params.kind]);
 });
 
-async function validateUpload(kind, text, term) {
+async function validateUpload(kind, text, term, extra = {}) {
   const ctx = await Academics.importContext(term ? term.id : 0);
+  ctx.defaultCollege = extra.college || '';
   const results = I.validateRows(kind, I.parseCsv(text), ctx);
   return { results, summary: I.summarize(results) };
+}
+
+// What the whole list needs besides the rows: students -> program + section; staff -> a college for Dean / Dept. Head / Student Council rows.
+async function accountTarget(kind, body) {
+  const t = { program_id: str(body.program_id, 10), section_id: str(body.section_id, 10), college: str(body.college, 100), errors: {} };
+  if (kind === 'students') {
+    t.prog = (await Academics.programs()).find((p) => String(p.id) === t.program_id);
+    t.sec = (await Academics.sections()).find((x) => String(x.id) === t.section_id);
+    if (!t.prog) t.errors.program_id = 'Choose the program.';
+    if (!t.sec) t.errors.section_id = 'Choose the section.';
+    else if (t.prog && t.sec.program_id !== t.prog.id) t.errors.section_id = 'That section belongs to a different program.';
+  }
+  if (kind === 'staff' && t.college && !(await Academics.programs()).some((p) => p.college === t.college)) t.errors.college = 'Choose a listed college.';
+  return t;
+}
+
+// Creates the accounts at once and shows the one-time temporary passwords.
+async function createAccounts(req, res, { kind, text, base, target, term, info = '' }) {
+  const cfg = ACCOUNT[kind];
+  const v = await validateUpload(kind, text, term, { college: target.college });   // always re-validated on the server
+  const ok = v.results.filter((r) => r.status === 'ok');
+  if (!ok.length) return importPage(res, 422, { ...base, text, ...v, error: 'No new ' + cfg.noun + ' accounts to create. See the rows below (existing accounts and errors are skipped).' });
+  if (ok.length > 500) return importPage(res, 422, { ...base, text, ...v, error: 'Import at most 500 accounts at a time.' });
+  const created = [];
+  for (const r of ok) { const pw = tempPassword(); created.push({ ...r.data, note: r.message.replace('Will be added.', '').trim(), password: pw, hash: await bcrypt.hash(pw, 10) }); }
+  let ids;
+  try {
+    ids = await Users.createMany(created.map((c) => ({
+      role: cfg.role, given_name: c.given_name, middle_name: null, family_name: c.family_name, email: c.email,
+      student_no: kind === 'students' ? c.student_no : null, employee_id: kind === 'students' ? null : c.employee_id, department: c.department || null,
+      program_id: kind === 'students' ? target.prog.id : null, section_id: kind === 'students' ? target.sec.id : null, year_level: kind === 'students' ? target.sec.year_level : null,
+      college: kind === 'students' ? target.prog.college : kind === 'staff' && I.COLLEGE_OFFICES.includes(c.office_code) ? target.college : null,
+      office_code: kind === 'staff' ? c.office_code : null, password_hash: c.hash })));
+  } catch (x) {
+    if (isDup(x)) return importPage(res, 422, { ...base, text, error: 'Someone added some of these accounts a moment ago. Nothing was created; upload again.' });
+    throw x;
+  }
+  for (const id of ids) await Notify.add(id, 'Welcome to CSPC Digital Clearance', 'Your account was created. Log in with your institutional email and change your temporary password.');
+  let mailed = null;   // e-mail each person's temporary password when e-mail is set up; rows that fail keep the on-screen password
+  if (Mailer.enabled()) {
+    const rs = await Mailer.sendTempPasswords(created.map((c) => ({ to: c.email, name: c.given_name, password: c.password })));
+    created.forEach((c, i) => { c.mailSent = rs[i].ok; c.mailError = rs[i].error || ''; });
+    mailed = { sent: rs.filter((r) => r.ok).length, failed: rs.filter((r) => !r.ok).length };
+  }
+  const problems = v.results.filter((r) => r.status !== 'ok').map((r) => ({ line: r.line, cells: r.cells, status: r.status, message: r.message }));
+  await audit(req, 'bulk_import', kind, created.length + ' created' + (mailed ? ' (' + mailed.sent + ' temporary passwords e-mailed, ' + mailed.failed + ' not sent)' : '') + ', ' + v.summary.skip + ' skipped, ' + v.summary.error + ' with errors');
+  res.set('Cache-Control', 'no-store');   // temporary passwords are shown once and never stored in readable form
+  return res.status(201).render('admin/import_done', { title: 'Accounts created', kind, noun: cfg.noun, idLabel: cfg.idLabel, created, target, problems, info, mailed });
 }
 
 router.post('/import/check', async (req, res, next) => {
   try {
     const kind = KIND_KEYS.includes(req.body.kind) ? req.body.kind : 'subjects';
     let text = String(req.body.csv_text || '').slice(0, 2000000), info = '';
+    const base = { kind, program_id: str(req.body.program_id, 10), section_id: str(req.body.section_id, 10), college: str(req.body.college, 100), preview: req.body.preview === '1' };
     const term = await Academics.currentTerm();
-    if (kind !== 'subjects' && !term) return importPage(res, 422, { kind, text, error: 'Set a current term first (Academics).' });
+    if (!['subjects', ...Object.keys(ACCOUNT)].includes(kind) && !term) return await importPage(res, 422, { ...base, text, error: 'Set a current term first (Academics).' });
+    let target = null;
+    if (isAccountKind(kind)) { target = await accountTarget(kind, req.body); if (Object.keys(target.errors).length) return await importPage(res, 422, { ...base, text, errors: target.errors, error: kind === 'students' ? 'Choose the program and section these students belong to.' : 'Check the highlighted field.' }); }
     if (req.body.pdf_base64) {
-      if (kind !== 'subjects') return importPage(res, 422, { kind, text, error: 'PDF reading is only available for subject lists.' });
+      if (!PDF_KINDS.includes(kind)) return await importPage(res, 422, { ...base, text, error: 'PDF reading is available for subject, student and instructor lists. Use the CSV template for the others.' });
       let pdfText;
-      try { pdfText = await pdfToText(req.body.pdf_base64); } catch (x) { return importPage(res, 422, { kind, text, error: x.message }); }
-      const rows = I.rowsFromPdfText(pdfText);
-      if (!rows.length) return importPage(res, 422, { kind, text, error: 'No subject lines were found. The PDF may be a scan (pictures of text) or laid out differently. Use the CSV template instead.' });
-      text = I.toCsv([['code', 'title'], ...rows]);
-      info = 'Read ' + rows.length + ' subject line(s) from the PDF. Check every row below: PDF text is not always read correctly. Fix the text box and press Check again if needed.';
+      try { pdfText = await pdfToText(req.body.pdf_base64); } catch (x) { return await importPage(res, 422, { ...base, text, error: x.message }); }
+      const rows = kind === 'students' ? I.rowsFromPdfStudents(pdfText) : kind === 'instructors' ? I.rowsFromPdfInstructors(pdfText) : I.rowsFromPdfText(pdfText);
+      if (!rows.length) return await importPage(res, 422, { ...base, text, error: 'No ' + (isAccountKind(kind) ? 'name' : 'subject') + ' lines were found. The PDF may be a scan (pictures of text) or laid out differently. Use the CSV template instead.' });
+      text = I.toCsv([I.KINDS[kind].header, ...rows]);
+      info = 'Read ' + rows.length + ' line(s) from the PDF' + (isAccountKind(kind) ? '. The surname is taken as the last word of each name: fix any wrong name later under Users → Edit' : '. Check every row: PDF text is not always read correctly') + '.';
     }
-    if (!text.trim()) return importPage(res, 422, { kind, text, error: 'Choose a file or paste the rows first.' });
-    const v = await validateUpload(kind, text, term);
-    if (!v.results.length) return importPage(res, 422, { kind, text, error: 'No data rows were found.' });
-    importPage(res, 200, { kind, text, info, ...v });
+    if (!text.trim()) return await importPage(res, 422, { ...base, text, error: 'Choose a file or paste the rows first.' });
+    if (isAccountKind(kind) && !base.preview) return await createAccounts(req, res, { kind, text, base, target, term, info });   // automatic: no confirmation step
+    const v = await validateUpload(kind, text, term, { college: target ? target.college : '' });
+    if (!v.results.length) return await importPage(res, 422, { ...base, text, error: 'No data rows were found.' });
+    await importPage(res, 200, { ...base, text, info, ...v });
   } catch (e) { next(e); }
 });
 
@@ -273,17 +345,23 @@ router.post('/import/commit', async (req, res, next) => {
   try {
     const kind = KIND_KEYS.includes(req.body.kind) ? req.body.kind : 'subjects';
     const text = String(req.body.csv_text || '').slice(0, 2000000);
+    const base = { kind, program_id: str(req.body.program_id, 10), section_id: str(req.body.section_id, 10), college: str(req.body.college, 100), preview: req.body.preview === '1' };
     const term = await Academics.currentTerm();
-    if (kind !== 'subjects' && !term) return importPage(res, 422, { kind, text, error: 'Set a current term first (Academics).' });
+    if (isAccountKind(kind)) {
+      const target = await accountTarget(kind, req.body);
+      if (Object.keys(target.errors).length) return await importPage(res, 422, { ...base, text, errors: target.errors, error: 'Check the highlighted field.' });
+      return await createAccounts(req, res, { kind, text, base, target, term });
+    }
+    if (kind !== 'subjects' && !term) return await importPage(res, 422, { ...base, text, error: 'Set a current term first (Academics).' });
     const v = await validateUpload(kind, text, term);          // re-validated on the server: the preview is never trusted
     const rows = v.results.filter((r) => r.status === 'ok').map((r) => r.data);
-    if (!rows.length) return importPage(res, 422, { kind, text, ...v, error: 'Nothing valid to import.' });
+    if (!rows.length) return await importPage(res, 422, { ...base, text, ...v, error: 'Nothing valid to import.' });
     try {
       if (kind === 'subjects') await Academics.importSubjects(rows);
       else if (kind === 'enrollments') await Academics.importEnrollments(rows, term.id);
       else await Academics.importAssignments(rows, term.id);
     } catch (x) {
-      if (isDup(x)) return importPage(res, 422, { kind, text, error: 'Someone added some of these rows a moment ago. Nothing was imported; press Check again.' });
+      if (isDup(x)) return await importPage(res, 422, { ...base, text, error: 'Someone added some of these rows a moment ago. Nothing was imported; press Check again.' });
       throw x;
     }
     await audit(req, 'bulk_import', kind, rows.length + ' imported, ' + v.summary.skip + ' skipped, ' + v.summary.error + ' with errors');

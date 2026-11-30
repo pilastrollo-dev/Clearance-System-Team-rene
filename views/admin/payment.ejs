@@ -1,0 +1,15 @@
+<%- include('../partials/head', { title }) %>
+<section class="panel">
+  <div class="row"><h1>Payments</h1><a class="btn btn-ghost" href="/admin/fees">Fees and e-wallets</a></div>
+  <% if (awaiting) { %><p class="flash"><%= awaiting %> payment(s) are waiting for an office to verify them.</p><% } %>
+  <% if (!overview.length) { %><p class="empty">No fees are set up yet.</p><% } else { %>
+  <div class="table-wrap"><table><caption class="sr-only">Payments by office</caption><thead><tr><th>Office</th><th>To verify</th><th>Collected</th><th>Rejected</th><th>Still unpaid</th></tr></thead><tbody>
+    <% overview.forEach(function (o) { %><tr><td><%= o.office_name %></td><td><%= o.awaiting %></td><td><%= pesos(o.collected) %></td><td><%= o.rejected %></td><td><%= pesos(o.unpaid) %></td></tr><% }); %></tbody></table></div><% } %>
+</section>
+<section class="panel"><h2>Recent payments</h2>
+  <% if (!history.length) { %><p class="empty">No payments yet.</p><% } else { %>
+  <div class="table-wrap"><table><caption class="sr-only">Recent payments</caption><thead><tr><th>When</th><th>Student</th><th>Office</th><th>Fee</th><th>Amount</th><th>Status</th></tr></thead><tbody>
+    <% history.forEach(function (p) { %><tr><td class="small"><%= fmt(p.submitted_at) %></td><td><%= p.given_name %> <%= p.family_name %></td><td><%= p.office_name %></td><td><%= p.description %></td><td><%= pesos(p.amount_cents) %></td>
+      <td><span class="badge <%= p.status === 'paid' ? 'b-cleared' : p.status === 'rejected' ? 'b-rejected' : 'b-requested' %>"><%= p.status === 'awaiting' ? 'To verify' : p.status === 'paid' ? 'Confirmed ✓ ' + (p.receipt_no || '') : 'Rejected' %></span></td></tr><% }); %></tbody></table></div><% } %>
+</section>
+<%- include('../partials/foot') %>

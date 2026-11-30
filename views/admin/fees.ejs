@@ -1,0 +1,43 @@
+<%- include('../partials/head', { title }) %>
+<% var name = { gcash: 'GCash', maya: 'Maya' }; var pick = function (k) { return { E: form === k ? errors : {}, O: form === k ? old : {} }; }; %>
+<section class="panel">
+  <h1>Fees</h1>
+  <p class="muted">An office with a fee cannot clear a student until the fee is paid and verified (or waived by that office). Changing a fee affects only clearances submitted afterwards.</p>
+  <% if (!fees.length) { %><p class="empty">No fees yet.</p><% } else { %>
+  <div class="table-wrap"><table><caption class="sr-only">Fees</caption><thead><tr><th>Office</th><th>Fee</th><th>Amount (₱)</th><th>On</th><th></th></tr></thead><tbody>
+    <% fees.forEach(function (f) { var p = pick('fee-' + f.id); %>
+    <tr>
+      <td><%= f.office_name %> <% if (f.is_sample) { %><span class="badge b-sample">Sample</span><% } %></td>
+      <td colspan="3"><form method="POST" action="/admin/fees/<%= f.id %>" novalidate class="filters" style="margin:0"><input type="hidden" name="_csrf" value="<%= csrf %>">
+        <%- include('../partials/input', { name: 'name', label: 'Fee', value: form === 'fee-' + f.id ? p.O.name : f.name, E: p.E, maxlength: 100 }) %>
+        <%- include('../partials/input', { name: 'amount', label: 'Amount (₱)', value: form === 'fee-' + f.id ? p.O.amount : f.amount, E: p.E, maxlength: 14 }) %>
+        <label style="display:flex;gap:.4rem;font-weight:600"><input type="checkbox" name="is_active" value="1" <%= f.is_active ? 'checked' : '' %>> On</label>
+        <button class="btn btn-sm" type="submit">Save</button></form></td><td></td></tr>
+    <% }); %></tbody></table></div><% } %>
+  <% var n = pick('new-fee'); %>
+  <form method="POST" action="/admin/fees" novalidate class="cols" style="align-items:end;margin-top:1rem"><input type="hidden" name="_csrf" value="<%= csrf %>">
+    <%- include('../partials/select', { name: 'office_code', label: 'Office', value: n.O.office_code, E: n.E, options: offices.map(function (o) { return { value: o.code, label: o.name }; }) }) %>
+    <%- include('../partials/input', { name: 'name', label: 'New fee for', value: n.O.name, E: n.E, maxlength: 100, placeholder: 'PTA contribution' }) %>
+    <%- include('../partials/input', { name: 'amount', label: 'Amount (₱)', value: n.O.amount, E: n.E, maxlength: 14, placeholder: '150.00' }) %>
+    <div class="field"><button class="btn" type="submit">Add fee</button></div></form>
+</section>
+<section class="panel">
+  <h2>Office e-wallets</h2>
+  <p class="muted">Students see these details when they pay. Use each office's real GCash / Maya number.</p>
+  <% if (wallets.length) { %><div class="table-wrap"><table><caption class="sr-only">E-wallets</caption><thead><tr><th>Office</th><th>Method</th><th>Account</th><th>Number</th><th>QR</th><th></th></tr></thead><tbody>
+    <% wallets.forEach(function (w) { %><tr><td><%= w.office_name %></td><td><%= name[w.method] %></td><td><%= w.account_name %></td><td><%= w.account_number %></td><td><%= w.has_qr ? 'Yes' : '—' %></td>
+      <td><form class="inline" method="POST" action="/admin/wallets/<%= w.id %>/toggle"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-ghost btn-sm" type="submit"><%= w.is_active ? 'Turn off' : 'Turn on' %></button></form></td></tr><% }); %></tbody></table></div><% } %>
+  <% var w = pick('wallet'); %>
+  <details <%= form === 'wallet' ? 'open' : '' %> style="margin-top:.8rem"><summary>Add or change an office e-wallet</summary>
+  <form method="POST" action="/admin/wallets" novalidate><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="qr_image" id="qr_image" value="">
+    <div class="cols">
+      <%- include('../partials/select', { name: 'office_code', label: 'Office', value: w.O.office_code, E: w.E, options: offices.map(function (o) { return { value: o.code, label: o.name }; }) }) %>
+      <%- include('../partials/select', { name: 'method', label: 'E-wallet', value: w.O.method, E: w.E, blank: 'Choose…', options: [{ value: 'gcash', label: 'GCash' }, { value: 'maya', label: 'Maya' }] }) %>
+      <%- include('../partials/input', { name: 'account_name', label: 'Name on the account', value: w.O.account_name, E: w.E, maxlength: 100 }) %>
+      <%- include('../partials/input', { name: 'account_number', label: 'Mobile number', value: w.O.account_number, E: w.E, maxlength: 30, placeholder: '0917 123 4567' }) %>
+    </div>
+    <%- include('../partials/input', { name: 'instructions', label: 'Note for students (optional)', value: w.O.instructions, E: w.E, maxlength: 255 }) %>
+    <div class="field"><label for="qr_file">QR code picture (optional, PNG or JPEG)</label><input type="file" id="qr_file" accept="image/png,image/jpeg" data-dataurl="qr_image"><% if (w.E.qr_image) { %><p class="field-error" role="alert"><%= w.E.qr_image %></p><% } %></div>
+    <p><button class="btn" type="submit">Save e-wallet</button></p></form></details>
+</section>
+<%- include('../partials/foot') %>

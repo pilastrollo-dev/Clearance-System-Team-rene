@@ -87,15 +87,16 @@ CREATE TABLE IF NOT EXISTS offices (
   name VARCHAR(120) NOT NULL,
   is_active TINYINT(1) NOT NULL DEFAULT 1
 );
-
 CREATE TABLE IF NOT EXISTS clearance_purposes (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(60) NOT NULL UNIQUE,
   requires_explanation TINYINT(1) NOT NULL DEFAULT 0,
-  instructor_stage TINYINT NULL DEFAULT 1,      -- NULL = instructors not required for this purpose
-  deadline_days INT NULL,                        -- overall deadline after submission
+  requires_letter TINYINT(1) NOT NULL DEFAULT 0,
+  instructor_stage TINYINT NULL DEFAULT 1,
+  deadline_days INT NULL,
   is_active TINYINT(1) NOT NULL DEFAULT 1
 );
+
 
 CREATE TABLE IF NOT EXISTS purpose_signatories (
   purpose_id INT NOT NULL,
@@ -243,4 +244,84 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 CREATE TABLE IF NOT EXISTS settings (
   key_name VARCHAR(40) PRIMARY KEY,
   value VARCHAR(120) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS fees (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  office_code VARCHAR(10) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  amount_cents INT NOT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  is_sample TINYINT(1) NOT NULL DEFAULT 0,
+  FOREIGN KEY (office_code) REFERENCES offices(code)
+);
+
+CREATE TABLE IF NOT EXISTS office_wallets (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  office_code VARCHAR(10) NOT NULL,
+  method ENUM('gcash','maya') NOT NULL,
+  account_name VARCHAR(100) NOT NULL,
+  account_number VARCHAR(30) NOT NULL,
+  instructions VARCHAR(255) NULL,
+  qr_image MEDIUMTEXT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  UNIQUE KEY uq_wallet (office_code, method),
+  FOREIGN KEY (office_code) REFERENCES offices(code)
+);
+
+CREATE TABLE IF NOT EXISTS charges (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  request_id INT NOT NULL,
+  approval_id INT NOT NULL,
+  fee_id INT NULL,
+  description VARCHAR(100) NOT NULL,
+  amount_cents INT NOT NULL,
+  status ENUM('unpaid','pending','paid','waived') NOT NULL DEFAULT 'unpaid',
+  paid_at DATETIME NULL,
+  waived_by INT NULL,
+  waive_reason VARCHAR(255) NULL,
+  INDEX idx_charge_request (request_id),
+  INDEX idx_charge_approval (approval_id, status),
+  FOREIGN KEY (request_id) REFERENCES clearance_requests(id) ON DELETE CASCADE,
+  FOREIGN KEY (approval_id) REFERENCES approvals(id) ON DELETE CASCADE,
+  FOREIGN KEY (fee_id) REFERENCES fees(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS payments (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  charge_id INT NOT NULL,
+  student_id INT NOT NULL,
+  method ENUM('gcash','maya') NOT NULL,
+  wallet_ref VARCHAR(40) NOT NULL,
+  amount_cents INT NOT NULL,
+  status ENUM('awaiting','paid','rejected') NOT NULL DEFAULT 'awaiting',
+  submitted_at DATETIME NOT NULL,
+  verified_by INT NULL,
+  verified_at DATETIME NULL,
+  reject_reason VARCHAR(255) NULL,
+  receipt_no VARCHAR(30) NULL UNIQUE,
+  UNIQUE KEY uq_wallet_ref (method, wallet_ref),
+  INDEX idx_pay_charge (charge_id),
+  FOREIGN KEY (charge_id) REFERENCES charges(id),
+  FOREIGN KEY (student_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS request_letters (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  request_id INT NOT NULL UNIQUE,
+  file_name VARCHAR(100) NOT NULL,
+  size_bytes INT NOT NULL,
+  data MEDIUMBLOB NOT NULL,
+  uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (request_id) REFERENCES clearance_requests(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS letter_reviews (
+  approval_id INT NOT NULL PRIMARY KEY,
+  request_id INT NOT NULL,
+  reviewer_id INT NOT NULL,
+  reviewer_name VARCHAR(120) NOT NULL,
+  reviewed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_lr_request (request_id),
+  FOREIGN KEY (approval_id) REFERENCES approvals(id) ON DELETE CASCADE,
+  FOREIGN KEY (request_id) REFERENCES clearance_requests(id) ON DELETE CASCADE
 );
