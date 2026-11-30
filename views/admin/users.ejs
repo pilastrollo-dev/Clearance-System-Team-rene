@@ -18,7 +18,7 @@
         <td><a class="btn btn-ghost btn-sm" href="/admin/users/<%= u.id %>/edit">Edit</a>
           <% if (u.role === 'student') { %><a class="btn btn-ghost btn-sm" href="/admin/users/<%= u.id %>/enrollment">Subjects</a><% } %>
           <% if (u.role === 'instructor') { %><a class="btn btn-ghost btn-sm" href="/admin/users/<%= u.id %>/assignments">Teaching</a><% } %>
-          <% if (u.id !== user.id) { %><form class="inline" method="POST" action="/admin/users/<%= u.id %>/toggle" data-confirm="<%= u.is_active ? 'Deactivate this account? They will no longer be able to log in.' : 'Reactivate this account?' %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-ghost btn-sm" type="submit"><%= u.is_active ? 'Deactivate' : 'Reactivate' %></button></form><% } %></td></tr>
+          <% if (u.id !== user.id) { %><form class="inline" method="POST" action="/admin/users/<%= u.id %>/reset-password" data-confirm="Reset this person's password? A new temporary password will be created<%= locals.mailOn ? ' and e-mailed to them' : '' %>. Their old password stops working."><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-ghost btn-sm" type="submit">Reset password</button></form> <form class="inline" method="POST" action="/admin/users/<%= u.id %>/toggle" data-confirm="<%= u.is_active ? 'Deactivate this account? They will no longer be able to log in.' : 'Reactivate this account?' %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-ghost btn-sm" type="submit"><%= u.is_active ? 'Deactivate' : 'Reactivate' %></button></form><% } %></td></tr>
     <% }); %></tbody></table></div><% } %>
 </section>
 <%- include('../partials/foot') %>
