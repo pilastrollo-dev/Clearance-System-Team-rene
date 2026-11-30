@@ -1,0 +1,23 @@
+<%- include('../partials/head', { title }) %>
+<section class="panel">
+  <h1>✅ <%= created.length %> <%= noun %> account(s) created</h1>
+  <p class="muted"><% if (kind === 'students') { %><%= target.prog.code %> · <%= target.sec.label %>. <% } %>They can log in right now with the email and temporary password below. Mailbox status: <span class="badge b-unverified">Not verified</span> (the address is registered in the system; that does not create or prove a real mailbox).</p>
+  <% if (info) { %><p class="flash" role="status"><%= info %></p><% } %>
+  <% var mailed = locals.mailed || null; %>
+  <% if (mailed) { %><p class="flash" role="status"><%= mailed.sent %> temporary password(s) were <b>e-mailed</b> to the people's addresses and are not shown below.<% if (mailed.failed) { %> <b><%= mailed.failed %> could not be e-mailed</b>: their passwords are shown instead, so give those out privately.<% } %></p><% } %>
+  <div class="cred"><p style="margin:0"><b>Temporary passwords are shown only on this page and are not stored in readable form.</b> Give each person theirs privately. They must choose a new password at first login. Download or print this list now, and do not reload the page.</p></div>
+  <div class="table-wrap" style="margin-top:1rem"><table id="cred-table"><caption class="sr-only">New accounts</caption>
+    <thead><tr><th>Name</th><th><%= idLabel %></th><% if (kind === 'staff') { %><th>Office</th><% } %><th>Login email</th><th>Temporary password</th></tr></thead><tbody>
+    <% created.forEach(function (c) { %><tr><td><%= c.given_name %> <%= c.family_name %></td><td><%= c.student_no || c.employee_id %></td><% if (kind === 'staff') { %><td><%= c.office_code %></td><% } %><td><%= c.email %></td><td><% if (c.mailSent) { %>✔ E-mailed<% } else { %><code><%= c.password %></code><% if (c.mailError) { %> <small class="muted">(not e-mailed: <%= c.mailError %>)</small><% } %><% } %></td></tr><% }); %></tbody></table></div>
+  <% created.filter(function (c) { return c.note; }).forEach(function (c) { %><p class="small muted">⚠ <%= c.given_name %> <%= c.family_name %>: <%= c.note %></p><% }); %>
+  <p style="margin-top:1rem"><button class="btn btn-blue no-print" type="button" data-download-csv="#cred-table" data-allow-multi>Download as CSV</button> <button class="btn btn-ghost no-print" type="button" data-print>Print</button>
+    <% if (kind === 'students') { %><a class="btn" href="/admin/import?kind=enrollments">Next: import their subject enrollments</a><% } else if (kind === 'instructors') { %><a class="btn" href="/admin/import?kind=assignments">Next: import their teaching assignments</a><% } %>
+    <a class="btn btn-ghost" href="/admin/users?role=<%= kind === 'students' ? 'student' : kind === 'instructors' ? 'instructor' : 'staff' %>">View accounts</a></p>
+</section>
+<% if (problems.length) { %>
+<section class="panel"><h2>Not created (<%= problems.length %>)</h2>
+  <div class="table-wrap"><table><caption class="sr-only">Rows that were skipped</caption><thead><tr><th>Line</th><th>Row</th><th>Why</th></tr></thead><tbody>
+    <% problems.forEach(function (r) { %><tr><td><%= r.line %></td><td class="small"><%= r.cells.join(' · ') %></td><td><span class="badge <%= r.status === 'skip' ? 'b-pending' : 'b-rejected' %>"><%= r.status === 'skip' ? 'Skipped' : 'Error' %></span> <small><%= r.message %></small></td></tr><% }); %></tbody></table></div>
+  <p class="muted small">Fix these rows and upload them again. Accounts that already exist are never changed.</p></section>
+<% } %>
+<%- include('../partials/foot') %>

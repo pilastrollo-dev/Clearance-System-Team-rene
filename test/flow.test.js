@@ -72,6 +72,14 @@ fake('models/clearances.js', {
   markEscalated: async (id) => { S.approvals.find((x) => x.id === id).escalated_at = clock; },
   markDueSoon: async (id) => { S.approvals.find((x) => x.id === id).due_soon_notified_at = clock; },
 });
+
+fake('models/payments.js', {
+  activeFeesForOffices: async () => [],
+});
+fake('models/letters.js', {
+  metaOf: async () => null,
+  isReviewed: async () => true,
+});
 const Service = require('../services/clearanceService');
 const Scheduler = require('../services/scheduler');
 

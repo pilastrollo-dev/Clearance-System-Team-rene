@@ -10,17 +10,19 @@ const { db } = require('./db');
 const {
   requireRole,
   requireReports,
+  requireActiveAccount,
   csrf,
   forcePasswordChange
 } = require('./middleware/auth');
 
+const Users = require('./models/users');
 const Academics = require('./models/academics');
 const Notify = require('./models/notifications');
 const Scheduler = require('./services/scheduler');
+const { pesos } = require('./lib/money');
 
 const app = express();
 
-// Trust Render's HTTPS reverse proxy in production
 if (process.env.NODE_ENV === 'production') {
   app.set('trust proxy', 1);
 }
@@ -29,7 +31,7 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 app.disable('x-powered-by');
 
-// ---- logger ----
+// Logger
 app.use((req, res, next) => {
   const t = Date.now();
 
@@ -45,47 +47,32 @@ app.use((req, res, next) => {
   next();
 });
 
-// ---- parsers and static files ----
-app.use(
-  '/admin/import',
-  express.urlencoded({ extended: true, limit: '8mb' })
-);
-
-app.use(
-  '/account/signature',
-  express.urlencoded({ extended: true, limit: '500kb' })
-);
+// Parsers with route-specific limits
+app.use('/admin/import', express.urlencoded({ extended: true, limit: '8mb' }));
+app.use('/admin/wallets', express.urlencoded({ extended: true, limit: '600kb' }));
+app.use('/student/clearances', express.urlencoded({ extended: true, limit: '4mb' }));
+app.use('/account/signature', express.urlencoded({ extended: true, limit: '500kb' }));
 
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// ---- database-backed sessions ----
-if (
-  process.env.NODE_ENV === 'production' &&
-  !process.env.SESSION_SECRET
-) {
+// Database-backed sessions
+if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
   throw new Error('SESSION_SECRET is required in production.');
 }
 
 if (!process.env.SESSION_SECRET) {
-  console.warn(
-    'SESSION_SECRET is not set. Using a temporary development secret.'
-  );
+  console.warn('SESSION_SECRET is not set. Using a temporary development secret.');
 }
 
-// Reuse the existing MySQL2 promise connection pool
 const sessionStore = new MySQLStore({}, db);
 
 app.use(session({
-  secret:
-    process.env.SESSION_SECRET ||
-    crypto.randomBytes(32).toString('hex'),
-
+  secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
   store: sessionStore,
   resave: false,
   saveUninitialized: true,
-
   cookie: {
     httpOnly: true,
     sameSite: 'lax',
@@ -94,7 +81,7 @@ app.use(session({
   }
 }));
 
-// ---- values every view can use ----
+// Values available to views
 const fmt = new Intl.DateTimeFormat('en-PH', {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -105,15 +92,14 @@ app.use(async (req, res, next) => {
   try {
     res.locals.user = req.session.user || null;
     res.locals.flash = req.session.flash || null;
-
     delete req.session.flash;
 
     res.locals.clearDraft = req.session.clearDraft || '';
-
     delete req.session.clearDraft;
 
-    let t = null;
+    res.locals.pesos = pesos;
 
+    let t = null;
     try {
       t = await Academics.currentTerm();
     } catch (e) {
@@ -121,11 +107,7 @@ app.use(async (req, res, next) => {
     }
 
     res.locals.term = t ? t.label : cfg.TERM_LABEL;
-
-    res.locals.fmt = (d) => (
-      d ? fmt.format(new Date(d)) : '—'
-    );
-
+    res.locals.fmt = (d) => (d ? fmt.format(new Date(d)) : '—');
     res.locals.errors = [];
     res.locals.old = {};
 
@@ -141,8 +123,9 @@ app.use(async (req, res, next) => {
 
 app.use(csrf);
 app.use(forcePasswordChange);
+app.use(requireActiveAccount(Users));
 
-// ---- routes ----
+// Routes
 app.use('/', require('./routes/auth'));
 app.use('/verify', require('./routes/verify'));
 
@@ -185,12 +168,20 @@ app.use(
 );
 
 app.use(
+  '/admin',
+  requireRole('admin'),
+  require('./routes/adminPayments')
+);
+
+app.use('/receipts', require('./routes/receipts'));
+
+app.use(
   '/reports',
   requireReports,
   require('./routes/reports')
 );
 
-// ---- 404 and error handler ----
+// 404 and error handler
 app.use((req, res) => {
   res.status(404).render('error', {
     title: 'Not found',
@@ -199,10 +190,8 @@ app.use((req, res) => {
   });
 });
 
-// Error handler must be last
 app.use((err, req, res, next) => {
   const ref = Date.now().toString(36);
-
   console.error('[' + ref + ']', err);
 
   if (res.headersSent) {
@@ -218,7 +207,7 @@ app.use((err, req, res, next) => {
   });
 });
 
-// ---- start application ----
+// Start application
 if (require.main === module) {
   sessionStore.onReady()
     .then(() => {
@@ -233,11 +222,7 @@ if (require.main === module) {
       });
     })
     .catch(err => {
-      console.error(
-        'MySQL session store failed to initialize:',
-        err
-      );
-
+      console.error('MySQL session store failed to initialize:', err);
       process.exit(1);
     });
 }

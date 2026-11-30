@@ -11,7 +11,7 @@ const MAX_FAILS = 5, WINDOW = 15 * 60 * 1000;
 const tooMany = (key) => { const f = fails.get(key); if (!f) return false; if (Date.now() - f.first > WINDOW) { fails.delete(key); return false; } return f.n >= MAX_FAILS; };
 const noteFail = (key) => { const f = fails.get(key); if (!f || Date.now() - f.first > WINDOW) fails.set(key, { n: 1, first: Date.now() }); else f.n++; };
 
-router.get('/', (req, res) => res.redirect(req.session.user ? homeFor(req.session.user) : '/login'));
+router.get('/', (req, res) => (req.session.user ? res.redirect(homeFor(req.session.user)) : res.render('home')));
 router.get('/login', (req, res) => {
   if (req.session.user) return res.redirect(homeFor(req.session.user));
   res.render('login', { title: 'Log in', errors: [], old: {} });
@@ -28,7 +28,8 @@ router.post('/login', async (req, res, next) => {
 
     const u = await Users.findByEmailWithHash(email);
     const ok = await bcrypt.compare(password, u ? u.password_hash : DUMMY_HASH);
-    if (!u || !ok || !u.is_active) { noteFail(key); return fail('Incorrect email or password.'); }
+    if (!u || !ok) { noteFail(key); return fail('Incorrect email or password.'); }
+if (!u.is_active) return fail('This account has been deactivated. Please contact the administrator.', 403);
 
     fails.delete(key);
     const user = { id: u.id, role: u.role, given_name: u.given_name, family_name: u.family_name, email: u.email, college: u.college, office_code: u.office_code, must_change: !!u.must_change_password };
